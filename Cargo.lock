@@ -216,7 +216,7 @@ source = "git+https://github.com/starkware-libs/cairo?rev=6530c2d86df234ba0023ff
 dependencies = [
  "cairo-lang-utils",
  "indoc",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "parity-scale-codec",
  "serde",
@@ -355,7 +355,7 @@ dependencies = [
  "indent",
  "itertools 0.15.0",
  "log",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "salsa",
@@ -378,7 +378,7 @@ dependencies = [
  "cairo-lang-utils",
  "colored",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "salsa",
  "unescaper",
@@ -465,7 +465,7 @@ dependencies = [
  "id-arena",
  "indoc",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "salsa",
@@ -489,7 +489,7 @@ dependencies = [
  "itertools 0.15.0",
  "lalrpop",
  "lalrpop-util",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "regex",
@@ -511,7 +511,7 @@ dependencies = [
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "thiserror",
 ]
@@ -526,7 +526,7 @@ dependencies = [
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "thiserror",
 ]
@@ -547,7 +547,7 @@ dependencies = [
  "cairo-lang-syntax",
  "cairo-lang-utils",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "rayon",
  "salsa",
@@ -570,7 +570,7 @@ dependencies = [
  "cairo-lang-utils",
  "indoc",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "starknet-types-core",
  "thiserror",
@@ -629,7 +629,7 @@ dependencies = [
  "cairo-lang-utils",
  "convert_case",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "serde",
@@ -652,7 +652,7 @@ dependencies = [
  "cairo-lang-proc-macros",
  "cairo-lang-utils",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "salsa",
  "serde",
@@ -689,7 +689,7 @@ dependencies = [
  "cairo-lang-utils",
  "indoc",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "salsa",
  "serde",
@@ -717,7 +717,7 @@ dependencies = [
  "hashbrown 0.17.0",
  "indexmap",
  "itertools 0.15.0",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "salsa",
  "schemars",
@@ -769,7 +769,7 @@ dependencies = [
  "insta",
  "itertools 0.15.0",
  "log",
- "num-bigint 0.5.1",
+ "num-bigint",
  "pretty_assertions",
  "salsa",
  "scarb-metadata",
@@ -805,7 +805,7 @@ dependencies = [
  "keccak 0.1.6",
  "lazy_static",
  "nom",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-prime",
  "num-traits",
@@ -1607,7 +1607,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "018a95aa873eb49896a858dee0d925c33f3978d073c64b08dd4f2c9b35a017c6"
 dependencies = [
  "getrandom 0.2.16",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-traits",
  "rand 0.8.6",
  "serde",
@@ -1781,16 +1781,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "num-bigint"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0"
-dependencies = [
- "num-integer",
- "num-traits",
-]
-
-[[package]]
 name = "num-complex"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1820,7 +1810,7 @@ version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64a5fe11d4135c3bcdf3a95b18b194afa9608a5f6ff034f5d857bc9a27fb0119"
 dependencies = [
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
 ]
@@ -1834,7 +1824,7 @@ dependencies = [
  "bitvec",
  "either",
  "lru",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-modular",
  "num-traits",
@@ -2531,7 +2521,7 @@ dependencies = [
  "crypto-bigint",
  "hex",
  "hmac",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "rfc6979",
@@ -2561,7 +2551,7 @@ dependencies = [
  "lambdaworks-crypto",
  "lambdaworks-math",
  "lazy_static",
- "num-bigint 0.4.8",
+ "num-bigint",
  "num-integer",
  "num-traits",
  "rand 0.9.2",

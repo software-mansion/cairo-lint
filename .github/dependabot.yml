@@ -7,6 +7,10 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    ignore:
+      # Must match the version used by cairo-lang-*.
+      - dependency-name: "num-bigint"
+        versions: [">=0.5"]
     groups:
       cairo:
         patterns:
