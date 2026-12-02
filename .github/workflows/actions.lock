@@ -15,7 +15,7 @@ workflows:
     '.github/workflows/nightly.yml':
         - 'actions/checkout@v7.0.1'
         - 'dtolnay/rust-toolchain@master'
-        - 'slackapi/slack-github-action@v3.0.3'
+        - 'slackapi/slack-github-action@v4.0.0'
     '.github/workflows/on-scarb-new-tag.yml': []
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
@@ -74,9 +74,9 @@ dependencies:
         commit: 'sha1-683b588c487a69d01f6c6ddf40f036ff682cc2c8'
         owner_id: 1940490
         repo_id: 260749683
-    'slackapi/slack-github-action@v3.0.3':
-        ref: 'v3.0.3'
-        commit: 'sha1-45a88b9581bfab2566dc881e2cd66d334e621e2c'
+    'slackapi/slack-github-action@v4.0.0':
+        ref: 'v4.0.0'
+        commit: 'sha1-dcb1066f776dd043e64d0e8ba94ca15cc7e1875d'
         owner_id: 6962987
         repo_id: 306439799
     'software-mansion/setup-scarb@v1.6.2':
