@@ -393,7 +393,8 @@ fn check_is_add_or_sub_one<'db>(
     };
 
     // Check is addition or substraction
-    if !is_part_of_corelib_integer && impl_generic_func_id.function != operation_function_trait_id
+    if !is_part_of_corelib_integer
+        || impl_generic_func_id.function != operation_function_trait_id
         || func_call.args.len() != 2
     {
         return false;
