@@ -81,6 +81,18 @@ fn main() {
 }
 "#;
 
+const SAME_SYNTAX_WITH_SAME_INFERRED_TYPES: &str = r#"
+fn main() {
+    let values = array![1_u32, 2_u32].span();
+
+    if let Some(first) = values.try_into() {
+        let [_value]: [u32; 1] = (*first).unbox();
+    } else if let Some(second) = values.try_into() {
+        let [_value]: [u32; 1] = (*second).unbox();
+    }
+}
+"#;
+
 const SAME_CONDITION_WITH_MULTIPLE_IF_ELSE: &str = r#"
 fn main(){
     let str1:felt252 = 'hello';
@@ -366,6 +378,19 @@ fn same_condition_with_struct_fixer() {
 #[test]
 fn same_syntax_with_different_inferred_types_diagnostics() {
     test_lint_diagnostics!(SAME_SYNTAX_WITH_DIFFERENT_INFERRED_TYPES, @"");
+}
+
+#[test]
+fn same_syntax_with_same_inferred_types_diagnostics() {
+    test_lint_diagnostics!(SAME_SYNTAX_WITH_SAME_INFERRED_TYPES, @r"
+    Plugin diagnostic: Consecutive `if` with the same condition found.
+     --> lib.cairo:5:5-9:5
+          if let Some(first) = values.try_into() {
+     _____^
+    | ...
+    |     }
+    |_____^
+    ");
 }
 
 #[test]
