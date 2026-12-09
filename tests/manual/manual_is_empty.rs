@@ -1,5 +1,17 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_MANUAL_IS_EMPTY_WITH_COMMENT: &str = r#"
+fn main() {
+    let a: Array<felt252> = array![];
+    let _vl = if a.len() // number of items
+        == 0 {
+        true
+    } else {
+        false
+    };
+}
+"#;
+
 const TEST_MANUAL_IS_EMPTY_LEN_CHECK_WITH_VAR: &str = r#"
 fn main() {
     let a = array![];
@@ -468,6 +480,33 @@ fn test_manual_is_empty_allowed_fixer() {
     fn main() {
         let a = array![];
         let _vl = if a.len() == 0 {
+            true
+        } else {
+            false
+        };
+    }
+    ");
+}
+
+#[test]
+fn test_manual_is_empty_with_comment_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_IS_EMPTY_WITH_COMMENT, @r"
+    Plugin diagnostic: Manual check for `is_empty` detected. Consider using `is_empty()` instead
+     --> lib.cairo:4:18-5:12
+          let _vl = if a.len() // number of items
+     __________________^
+    |         == 0 {
+    |____________^
+    ");
+}
+
+#[test]
+fn test_manual_is_empty_with_comment_fixer() {
+    test_lint_fixer!(TEST_MANUAL_IS_EMPTY_WITH_COMMENT, @r"
+    fn main() {
+        let a: Array<felt252> = array![];
+        // number of items
+        let _vl = if a.is_empty() {
             true
         } else {
             false

@@ -1,5 +1,25 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const MATCH_WITH_COMMENTS_IN_BOTH_ARMS: &str = r#"
+struct Struct {
+    x: felt252,
+}
+
+fn main() {
+    let a: Option<Struct> = Option::Some(Struct { x: 0x0 });
+    let _x = match a {
+        Option::Some(v) => {
+            // some arm
+            v
+        },
+        Option::None => {
+            // none arm
+            Struct { x: 0x1 }
+        },
+    };
+}
+"#;
+
 const IF_LET_WITH_DROPPABLE_TYPE: &str = r#"
 // This type can be dropped => `manual_unwrap_or` will trigger instead.
 #[derive(Drop)]
@@ -365,6 +385,37 @@ fn manual_unwrap_or_else_allowed_fixer() {
         } else {
             Struct { x: 0x1 }
         };
+    }
+    ");
+}
+
+#[test]
+fn match_with_comments_in_both_arms_diagnostics() {
+    test_lint_diagnostics!(MATCH_WITH_COMMENTS_IN_BOTH_ARMS, @r"
+    Plugin diagnostic: Manual `unwrap_or_else` detected. Consider using `unwrap_or_else()` instead.
+     --> lib.cairo:8:14-17:5
+          let _x = match a {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_comments_in_both_arms_fixer() {
+    test_lint_fixer!(MATCH_WITH_COMMENTS_IN_BOTH_ARMS, @r"
+    struct Struct {
+        x: felt252,
+    }
+
+    fn main() {
+        let a: Option<Struct> = Option::Some(Struct { x: 0x0 });
+        // some arm
+        let _x = a.unwrap_or_else(|| {
+            // none arm
+            Struct { x: 0x1 }
+        });
     }
     ");
 }

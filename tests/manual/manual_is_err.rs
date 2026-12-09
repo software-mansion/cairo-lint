@@ -1,5 +1,21 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_WITH_COMMENTS_IN_ARMS: &str = r#"
+fn main() {
+    let res_val: Result<i32> = Result::Err('err');
+    let _a = match res_val {
+        Result::Ok(_) => {
+            // ok arm
+            false
+        },
+        Result::Err(_) => {
+            // err arm
+            true
+        },
+    };
+}
+"#;
+
 const TEST_BASIC_IS_ERR: &str = r#"
 fn main() {
     let res_val: Result<i32> = Result::Err('err');
@@ -257,6 +273,31 @@ fn match_with_reversed_arms_fixer() {
     fn main() {
         let a: Result<usize, ()> = Result::Err(());
         let _ = a.is_err();
+    }
+    ");
+}
+
+#[test]
+fn test_with_comments_in_arms_diagnostics() {
+    test_lint_diagnostics!(TEST_WITH_COMMENTS_IN_ARMS, @r"
+    Plugin diagnostic: Manual match for `is_err` detected. Consider using `is_err()` instead
+     --> lib.cairo:4:14-13:5
+          let _a = match res_val {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn test_with_comments_in_arms_fixer() {
+    test_lint_fixer!(TEST_WITH_COMMENTS_IN_ARMS, @r"
+    fn main() {
+        let res_val: Result<i32> = Result::Err('err');
+        // ok arm
+        // err arm
+        let _a = res_val.is_err();
     }
     ");
 }

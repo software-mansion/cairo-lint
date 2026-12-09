@@ -1,9 +1,11 @@
 use super::is_expected_variant;
 
+use crate::fixer::InternalFix;
 use crate::helper::find_module_containing_node;
 use crate::lints::{ARRAY_NEW, DEFAULT, FALSE, NEVER, function_trait_name_from_fn_id};
 use cairo_lang_defs::ids::{ModuleId, ModuleItemId, TopLevelLanguageElementId};
 use cairo_lang_diagnostics::{Diagnostics, DiagnosticsBuilder};
+use cairo_lang_filesystem::span::TextSpan;
 use cairo_lang_semantic::diagnostic::SemanticDiagnosticKind;
 use cairo_lang_semantic::items::free_function::FreeFunctionSemantic;
 use cairo_lang_semantic::items::imp::ImplSemantic;
@@ -414,6 +416,72 @@ pub fn check_is_default(db: &dyn Database, expr: &Expr, arenas: &Arenas) -> bool
             .iter()
             .all(|&expr| check_is_default(db, &arenas.exprs[expr], arenas)),
         _ => false,
+    }
+}
+
+/// Builds a fix that replaces `node` with `replacement` without losing the comments inside `node`.
+///
+/// Comments are read from the syntax trivia, so a `//` inside a string literal is never taken for
+/// a comment. Comments inside `kept` nodes are skipped, as `replacement` already contains their
+/// text. When `node` has other comments, the whole enclosing statement is rewritten and the
+/// comments are put on their own lines above it, e.g. above the `let` of `let x = match ...;`.
+/// The trivia around the rewritten code is kept as is.
+pub fn fix_keeping_comments<'db>(
+    db: &'db dyn Database,
+    node: SyntaxNode<'db>,
+    replacement: &str,
+    kept: &[SyntaxNode<'db>],
+    description: String,
+) -> InternalFix<'db> {
+    let node_code_span = node.span_without_trivia(db);
+    let comments = node
+        .descendants(db)
+        .filter(|descendant| {
+            matches!(
+                descendant.kind(db),
+                SyntaxKind::TokenSingleLineComment
+                    | SyntaxKind::TokenSingleLineDocComment
+                    | SyntaxKind::TokenSingleLineInnerComment
+            ) && node_code_span.contains(descendant.span(db))
+                && !kept
+                    .iter()
+                    .any(|kept| kept.span(db).contains(descendant.span(db)))
+        })
+        .map(|comment| comment.get_text(db).trim_end())
+        .collect::<Vec<_>>();
+
+    // Comments can't stay in the middle of the rewritten code, so they go above the statement.
+    // Without comments, only `node` is replaced, so fixes of other parts of the statement still apply.
+    let target = if comments.is_empty() {
+        node
+    } else {
+        node.ancestors_with_self(db)
+            .find(|ancestor| AstStatement::cast(db, *ancestor).is_some())
+            .unwrap_or(node)
+    };
+
+    let target_span = target.span(db);
+    let target_code_span = target.span_without_trivia(db);
+    let text_between = |start, end| target.get_text_of_span(db, TextSpan::new(start, end));
+
+    let leading_trivia = text_between(target_span.start, target_code_span.start);
+    let code_before = text_between(target_code_span.start, node_code_span.start);
+    let code_after = text_between(node_code_span.end, target_code_span.end);
+    let trailing_trivia = text_between(target_code_span.end, target_span.end);
+
+    let indent = &leading_trivia[leading_trivia.rfind('\n').map_or(0, |index| index + 1)..];
+    let comments = comments
+        .iter()
+        .map(|comment| format!("{comment}\n{indent}"))
+        .collect::<String>();
+
+    InternalFix {
+        node: target,
+        suggestion: format!(
+            "{leading_trivia}{comments}{code_before}{replacement}{code_after}{trailing_trivia}"
+        ),
+        description,
+        import_addition_paths: None,
     }
 }
 

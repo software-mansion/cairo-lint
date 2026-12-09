@@ -9,6 +9,7 @@ use cairo_lang_syntax::node::{
 use crate::{
     context::CairoLintKind,
     fixer::InternalFix,
+    lints::manual::helpers::fix_keeping_comments,
     queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions},
 };
 use crate::{
@@ -130,68 +131,11 @@ pub fn fix_manual_unwrap_or_default<'db>(
         _ => panic!("The expression is expected to be either a `match` or an `if` statement."),
     };
 
-    // If the expression is part of a `let` statement (e.g., `let x = match a { ... }`),
-    // we need to take the parent node to capture the entire statement, not just the `match` expression.
-    let (expression, target_node) = if let ast::Statement::Let(parent_node) =
-        ast::Statement::from_syntax_node(db, node.parent(db).unwrap())
-    {
-        let mut expr = parent_node
-            .as_syntax_node()
-            .get_text_without_trivia(db)
-            .to_string(db)
-            .replace(
-                parent_node.rhs(db).as_syntax_node().get_text(db),
-                &format!("{}.unwrap_or_default()", matched_expr.get_text(db).trim()),
-            );
-
-        // Since `get_text_without_trivia` removes trailing whitespace and newlines,
-        // we explicitly add a newline to ensure expression maintains correct formatting.
-        expr.push('\n');
-
-        (expr, parent_node.as_syntax_node())
-    } else {
-        (
-            format!("{}.unwrap_or_default()", matched_expr.get_text(db).trim()),
-            node,
-        )
-    };
-
-    let indent = target_node
-        .get_text(db)
-        .chars()
-        .take_while(|c| c.is_whitespace())
-        .collect::<String>();
-
-    let comments = extract_comments(db, target_node, &indent);
-
-    Some(InternalFix {
-        node: target_node,
-        suggestion: format!("{comments}{indent}{expression}"),
-        description: ManualUnwrapOrDefault.fix_message().unwrap().to_string(),
-        import_addition_paths: None,
-    })
-}
-
-// Extracts comments from the node's text and formats them with the given indentation.
-fn extract_comments<'db>(db: &'db dyn Database, node: SyntaxNode<'db>, indent: &str) -> String {
-    let text = node.get_text(db);
-    let comments_lines = text
-        .lines()
-        .filter_map(|line| extract_comment_only(line).map(|comment| format!("{indent}{comment}")))
-        .collect::<Vec<_>>();
-
-    if !comments_lines.is_empty() {
-        let mut comments = comments_lines.join("\n");
-        if !comments.ends_with('\n') {
-            comments.push('\n');
-        }
-        comments
-    } else {
-        String::new()
-    }
-}
-
-// Extracts only the comment from a line, e.g. `let x = 5; // comment` -> `// comment`
-fn extract_comment_only(line: &str) -> Option<String> {
-    line.find("//").map(|idx| line[idx..].trim().to_string())
+    Some(fix_keeping_comments(
+        db,
+        node,
+        &format!("{}.unwrap_or_default()", matched_expr.get_text(db).trim()),
+        &[matched_expr],
+        ManualUnwrapOrDefault.fix_message().unwrap().to_string(),
+    ))
 }

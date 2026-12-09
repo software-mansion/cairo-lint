@@ -10,7 +10,7 @@ use cairo_lang_syntax::node::{
 use crate::{
     context::CairoLintKind,
     fixer::InternalFix,
-    lints::manual::helpers::{MatchOnOption, MatchOnResult, extract_err},
+    lints::manual::helpers::{MatchOnOption, MatchOnResult, extract_err, fix_keeping_comments},
     queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions},
 };
 use crate::{
@@ -140,10 +140,11 @@ pub fn fix_manual_ok_or<'db>(
         }
         _ => panic!("SyntaxKind should be either ExprIf or ExprMatch"),
     };
-    Some(InternalFix {
+    Some(fix_keeping_comments(
+        db,
         node,
-        suggestion: fix,
-        description: ManualOkOr.fix_message().unwrap().to_string(),
-        import_addition_paths: None,
-    })
+        &fix,
+        &[],
+        ManualOkOr.fix_message().unwrap().to_string(),
+    ))
 }
