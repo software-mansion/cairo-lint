@@ -7,7 +7,7 @@ use cairo_lang_semantic::{Arenas, ExprIf, ExprMatch};
 use cairo_lang_syntax::node::{SyntaxNode, TypedStablePtr, TypedSyntaxNode, ast};
 use salsa::Database;
 
-use crate::lints::manual::helpers::{MatchOnOption, MatchOnResult};
+use crate::lints::manual::helpers::{MatchOnOption, MatchOnResult, fix_keeping_comments};
 use crate::{
     context::CairoLintKind,
     fixer::InternalFix,
@@ -143,7 +143,7 @@ fn fix_manual_unwrap_or_else<'db>(
 ) -> Option<InternalFix<'db>> {
     let expr = ast::Expr::cast(db, node).expect("The fixer should receive an Expr node");
 
-    let (matched_expr, or_body) = match &expr {
+    let (matched_expr, reused_nodes, or_body) = match &expr {
         ast::Expr::Match(expr_match) => {
             let or_arm = MatchOnOption::try_new(db, expr_match)
                 .map(|match_on_option| match_on_option.none_arm)
@@ -193,7 +193,14 @@ fn fix_manual_unwrap_or_else<'db>(
                 }
             };
 
-            (expr_match.expr(db).as_syntax_node(), or_body)
+            let matched_expr = expr_match.expr(db).as_syntax_node();
+            let mut reused_nodes = vec![matched_expr, or_arm.expression(db).as_syntax_node()];
+            // The comments after the arrow are part of `or_body` only if the arm is not a block.
+            if !matches!(or_arm.expression(db), ast::Expr::Block(_)) {
+                reused_nodes.push(or_arm.arrow(db).as_syntax_node());
+            }
+
+            (matched_expr, reused_nodes, or_body)
         }
 
         ast::Expr::If(expr_if) => {
@@ -230,27 +237,26 @@ fn fix_manual_unwrap_or_else<'db>(
                 ast::BlockOrIf::If(_) => panic!("Else if can not be changed to unwrap_or"),
             };
 
-            (condition, or_else_body)
+            (
+                condition,
+                vec![condition, else_clause.else_block_or_if(db).as_syntax_node()],
+                or_else_body,
+            )
         }
 
         _ => panic!("The expression is expected to be either a `match` or an `if` statement."),
     };
 
-    let indent = node
-        .get_text(db)
-        .chars()
-        .take_while(|c| c.is_whitespace())
-        .collect::<String>();
-
-    Some(InternalFix {
+    Some(fix_keeping_comments(
+        db,
         node,
-        suggestion: format!(
-            "{indent}{}.unwrap_or_else(|| {or_body})",
+        &format!(
+            "{}.unwrap_or_else(|| {or_body})",
             matched_expr.get_text(db).trim_end()
         ),
-        description: ManualUnwrapOrElse.fix_message().unwrap().to_string(),
-        import_addition_paths: None,
-    })
+        &reused_nodes,
+        ManualUnwrapOrElse.fix_message().unwrap().to_string(),
+    ))
 }
 
 // Adjusts the arm body indentation to align with the match closing bracket.

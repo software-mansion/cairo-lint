@@ -1,5 +1,16 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_WITH_COMMENT_ABOVE_TAIL_MATCH: &str = r#"
+fn is_set(foo: Option<i32>) -> bool {
+    // Comment above the match.
+    match foo {
+        Option::Some(_) => true,
+        // Comment before the `None` arm.
+        Option::None => false,
+    }
+}
+"#;
+
 const TEST_BASIC_IS_SOME: &str = r#"
 fn main() {
   let foo: Option::<i32> = Option::None;
@@ -180,6 +191,7 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
+        // do something
         let _foo = foo.is_some();
     }
     ");
@@ -204,6 +216,7 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
+        // do something
         let _foo = foo.is_some();
     }
     ");
@@ -326,6 +339,30 @@ fn match_with_reversed_arms_fixer() {
     fn main() {
         let a: Option<usize> = Option::None;
         let _ = a.is_some();
+    }
+    ");
+}
+
+#[test]
+fn test_with_comment_above_tail_match_diagnostics() {
+    test_lint_diagnostics!(TEST_WITH_COMMENT_ABOVE_TAIL_MATCH, @r"
+    Plugin diagnostic: Manual match for `is_some` detected. Consider using `is_some()` instead
+     --> lib.cairo:4:5-8:5
+          match foo {
+     _____^
+    | ...
+    |     }
+    |_____^
+    ");
+}
+
+#[test]
+fn test_with_comment_above_tail_match_fixer() {
+    test_lint_fixer!(TEST_WITH_COMMENT_ABOVE_TAIL_MATCH, @r"
+    fn is_set(foo: Option<i32>) -> bool {
+        // Comment above the match.
+        // Comment before the `None` arm.
+        foo.is_some()
     }
     ");
 }

@@ -1,5 +1,28 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const MATCH_NOT_IN_LET_STATEMENT: &str = r#"
+fn foo(a: Option<u32>) -> u32 {
+    return match a {
+        Option::Some(v) => v,
+        // fall back to zero
+        Option::None => 0,
+    };
+}
+"#;
+
+const MATCHED_EXPR_WITH_URL_IN_STRING: &str = r#"
+fn get(key: felt252) -> Option<u32> {
+    Option::Some(1)
+}
+
+fn main() {
+    let _a = match get('http://example.com') {
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+}
+"#;
+
 const MANUAL_UNWRAP_OR_DEFAULT_OPTION_FOR_IF_LET_WITH_DEFAULT: &str = r#"
 fn main() {
   let a: Option<ByteArray> = Option::Some("Helok");
@@ -1614,4 +1637,53 @@ fn manual_unwrap_or_default_allowed_fixer() {
         };
     }
     "#);
+}
+
+#[test]
+fn matched_expr_with_url_in_string_diagnostics() {
+    test_lint_diagnostics!(MATCHED_EXPR_WITH_URL_IN_STRING, @r"
+    Plugin diagnostic: This can be done in one call with `.unwrap_or_default()`
+     --> lib.cairo:7:14-10:5
+          let _a = match get('http://example.com') {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn matched_expr_with_url_in_string_fixer() {
+    test_lint_fixer!(MATCHED_EXPR_WITH_URL_IN_STRING, @r"
+    fn get(key: felt252) -> Option<u32> {
+        Option::Some(1)
+    }
+
+    fn main() {
+        let _a = get('http://example.com').unwrap_or_default();
+    }
+    ");
+}
+
+#[test]
+fn match_not_in_let_statement_diagnostics() {
+    test_lint_diagnostics!(MATCH_NOT_IN_LET_STATEMENT, @r"
+    Plugin diagnostic: This can be done in one call with `.unwrap_or_default()`
+     --> lib.cairo:3:12-7:5
+          return match a {
+     ____________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_not_in_let_statement_fixer() {
+    test_lint_fixer!(MATCH_NOT_IN_LET_STATEMENT, @r"
+    fn foo(a: Option<u32>) -> u32 {
+        // fall back to zero
+        return a.unwrap_or_default();
+    }
+    ");
 }

@@ -1,5 +1,17 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_IF_LET_WITH_COMMENT_IN_IF_BLOCK: &str = r#"
+fn main() {
+    let foo: Option<i32> = Option::None;
+    let _foo = if let Option::Some(x) = foo {
+        // keep this
+        x
+    } else {
+        core::panic_with_felt252('err')
+    };
+}
+"#;
+
 const TEST_CORE_PANIC_WITH_FELT252: &str = r#"
 fn main() {
     let foo: Option::<i32> = Option::None;
@@ -306,6 +318,7 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
+        // do something
         let _foo = foo.expect('err');
     }
     ");
@@ -330,6 +343,7 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
+        // do something
         let _foo = foo.expect('err');
     }
     ");
@@ -591,6 +605,30 @@ fn match_with_reversed_arms_result_fixer() {
     fn main() {
         let a: Result<usize> = Result::Err('error');
         let _ = a.expect('other-error');
+    }
+    ");
+}
+
+#[test]
+fn test_if_let_with_comment_in_if_block_diagnostics() {
+    test_lint_diagnostics!(TEST_IF_LET_WITH_COMMENT_IN_IF_BLOCK, @r"
+    Plugin diagnostic: Manual match for expect detected. Consider using `expect()` instead
+     --> lib.cairo:4:16-9:5
+          let _foo = if let Option::Some(x) = foo {
+     ________________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn test_if_let_with_comment_in_if_block_fixer() {
+    test_lint_fixer!(TEST_IF_LET_WITH_COMMENT_IN_IF_BLOCK, @r"
+    fn main() {
+        let foo: Option<i32> = Option::None;
+        // keep this
+        let _foo = foo.expect('err');
     }
     ");
 }
