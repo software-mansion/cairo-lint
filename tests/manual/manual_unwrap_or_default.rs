@@ -1,5 +1,27 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const MATCH_NOT_IN_LET_STATEMENT: &str = r#"
+fn foo(a: Option<u32>) -> u32 {
+    return match a {
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+}
+"#;
+
+const MATCHED_EXPR_WITH_URL_IN_STRING: &str = r#"
+fn get(key: felt252) -> Option<u32> {
+    Option::Some(1)
+}
+
+fn main() {
+    let _a = match get('http://example.com') {
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+}
+"#;
+
 const MANUAL_UNWRAP_OR_DEFAULT_OPTION_FOR_IF_LET_WITH_DEFAULT: &str = r#"
 fn main() {
   let a: Option<ByteArray> = Option::Some("Helok");
@@ -879,9 +901,13 @@ fn manual_unwrap_or_default_option_for_if_let_with_comments_fixer() {
     fn main() {
         let a: Option<ByteArray> = Option::Some("Helok");
         // This is just a variable.
-        // testing with comments some arm
-        // testing with comments none arm
-        a.unwrap_or_default();
+        if let Option::Some(v) = a {
+            // testing with comments some arm
+            v
+        } else {
+            // testing with comments none arm
+            Default::default()
+        };
     }
     "#);
 }
@@ -905,9 +931,13 @@ fn manual_unwrap_or_default_result_for_if_let_with_comments_fixer() {
     fn main() {
         let a: Result<ByteArray, felt252> = Result::Ok("Helok");
         // This is just a variable.
-        // testing with comments ok arm
-        // testing with comments err arm
-        a.unwrap_or_default();
+        if let Result::Ok(v) = a {
+            // testing with comments ok arm
+            v
+        } else {
+            // testing with comments err arm
+            Default::default()
+        };
     }
     "#);
 }
@@ -1308,11 +1338,17 @@ fn manual_unwrap_or_default_option_for_match_with_comments_fixer() {
     fn main() {
         let x: Option<[u64; 5]> = Option::Some([1, 2, 3, 4, 5]);
         // This is just a variable.
-        // Testing with comments
-        // comment after {
-        // Testing with comments
-        // comment before }
-        x.unwrap_or_default();
+        match x {
+            Option::Some(v) => {
+                // Testing with comments
+                v
+            },
+            Option::None => { // comment after {
+                // Testing with comments
+                [0; 5]
+                // comment before }
+            },
+        };
     }
     ");
 }
@@ -1336,9 +1372,16 @@ fn manual_unwrap_or_default_result_for_match_with_comments_fixer() {
     fn main() {
         let x: Result<[u64; 5], felt252> = Result::Ok([1, 2, 3, 4, 5]);
         // This is just a variable.
-        // Testing with comments ok arm
-        // Testing with comments err arm
-        x.unwrap_or_default();
+        match x {
+            Result::Ok(v) => {
+                // Testing with comments ok arm
+                v
+            },
+            Result::Err(_) => {
+                // Testing with comments err arm
+                [0; 5]
+            },
+        };
     }
     ");
 }
@@ -1495,11 +1538,13 @@ fn manual_unwrap_or_default_option_for_if_let_with_comment_fixer() {
     fn main() {
         let a: Option<u128> = Option::Some(42);
         // Some before
-        // comment after {
-        // Some comment
-        // Comment after value
-        // comment before }
-        let _z = a.unwrap_or_default();
+        let _z = if let Option::Some(v) = a {
+            v
+        } else { // comment after {
+            // Some comment
+            0 // Comment after value
+            // comment before }
+        };
     }
     ");
 }
@@ -1523,9 +1568,12 @@ fn manual_unwrap_or_default_result_for_match_with_comment_after_arrow_fixer() {
     fn main() {
         let a: Result<u64, felt252> = Result::Ok(54);
         // This is comment
-        // comment after =>
-        // Different comment
-        let _x = a.unwrap_or_default();
+        let _x = match a {
+            Result::Ok(v) => v,
+            Result::Err(_) => // comment after =>
+            // Different comment
+            0,
+        };
     }
     ");
 }
@@ -1614,4 +1662,52 @@ fn manual_unwrap_or_default_allowed_fixer() {
         };
     }
     "#);
+}
+
+#[test]
+fn matched_expr_with_url_in_string_diagnostics() {
+    test_lint_diagnostics!(MATCHED_EXPR_WITH_URL_IN_STRING, @r"
+    Plugin diagnostic: This can be done in one call with `.unwrap_or_default()`
+     --> lib.cairo:7:14-10:5
+          let _a = match get('http://example.com') {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn matched_expr_with_url_in_string_fixer() {
+    test_lint_fixer!(MATCHED_EXPR_WITH_URL_IN_STRING, @r"
+    fn get(key: felt252) -> Option<u32> {
+        Option::Some(1)
+    }
+
+    fn main() {
+        let _a = get('http://example.com').unwrap_or_default();
+    }
+    ");
+}
+
+#[test]
+fn match_not_in_let_statement_diagnostics() {
+    test_lint_diagnostics!(MATCH_NOT_IN_LET_STATEMENT, @r"
+    Plugin diagnostic: This can be done in one call with `.unwrap_or_default()`
+     --> lib.cairo:3:12-6:5
+          return match a {
+     ____________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_not_in_let_statement_fixer() {
+    test_lint_fixer!(MATCH_NOT_IN_LET_STATEMENT, @r"
+    fn foo(a: Option<u32>) -> u32 {
+        return a.unwrap_or_default();
+    }
+    ");
 }

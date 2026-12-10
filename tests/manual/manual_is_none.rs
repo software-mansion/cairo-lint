@@ -1,5 +1,17 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_IF_LET_WITH_COMMENT_IN_ELSE: &str = r#"
+fn main() {
+    let foo: Option<i32> = Option::None;
+    let _foo = if let Option::Some(_) = foo {
+        false
+    } else {
+        // nothing here
+        true
+    };
+}
+"#;
+
 const TEST_BASIC_IS_NONE: &str = r#"
 fn main() {
     let foo: Option::<i32> = Option::None;
@@ -180,7 +192,13 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        let _foo = foo.is_none();
+        let _foo = match foo {
+            Option::Some(_) => {
+                // do something
+                false
+            },
+            Option::None => true,
+        };
     }
     ");
 }
@@ -204,7 +222,13 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        let _foo = foo.is_none();
+        let _foo = match foo {
+            Option::Some(_) => false,
+            Option::None => {
+                // do something
+                true
+            },
+        };
     }
     ");
 }
@@ -326,6 +350,34 @@ fn match_with_reversed_arms_fixer() {
     fn main() {
         let a: Option<usize> = Option::None;
         let _ = a.is_none();
+    }
+    ");
+}
+
+#[test]
+fn test_if_let_with_comment_in_else_diagnostics() {
+    test_lint_diagnostics!(TEST_IF_LET_WITH_COMMENT_IN_ELSE, @r"
+    Plugin diagnostic: Manual match for `is_none` detected. Consider using `is_none()` instead
+     --> lib.cairo:4:16-9:5
+          let _foo = if let Option::Some(_) = foo {
+     ________________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn test_if_let_with_comment_in_else_fixer() {
+    test_lint_fixer!(TEST_IF_LET_WITH_COMMENT_IN_ELSE, @r"
+    fn main() {
+        let foo: Option<i32> = Option::None;
+        let _foo = if let Option::Some(_) = foo {
+            false
+        } else {
+            // nothing here
+            true
+        };
     }
     ");
 }

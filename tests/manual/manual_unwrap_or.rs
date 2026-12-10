@@ -1,5 +1,21 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const MATCH_WITH_COMMENTS_IN_BOTH_ARMS: &str = r#"
+fn main() {
+    let a: Option<u128> = Option::Some(42);
+    let _x = match a {
+        Option::Some(v) => {
+            // some arm
+            v
+        },
+        Option::None => {
+            // none arm
+            777
+        },
+    };
+}
+"#;
+
 const IF_LET_WITH_CONSTANT_OPTION: &str = r#"
 fn main() {
     let a: Option<u128> = Option::Some(42);
@@ -1140,7 +1156,13 @@ fn match_with_result_ok_comment_fixer() {
     test_lint_fixer!(MATCH_WITH_RESULT_OK_COMMENT, @r"
     fn main() {
         let a: Result<[u64; 2], felt252> = Result::Ok([10, 20]);
-        a.unwrap_or([1, 2]);
+        match a {
+            Result::Ok(v) => {
+                // this is ok arm
+                v
+            },
+            Result::Err(_) => [1, 2],
+        };
     }
     ");
 }
@@ -1164,7 +1186,12 @@ fn if_let_with_option_some_comment_fixer() {
     fn main() {
         let a: Option<u128> = Option::Some(42);
 
-        a.unwrap_or(777);
+        if let Option::Some(v) = a {
+            // some comment
+            v
+        } else {
+            777
+        };
     }
     ");
 }
@@ -1361,6 +1388,38 @@ fn match_with_reversed_arms_result_fixer() {
     fn main() {
         let a: Result<usize, ()> = Result::Err(());
         let _ = a.unwrap_or(5);
+    }
+    ");
+}
+
+#[test]
+fn match_with_comments_in_both_arms_diagnostics() {
+    test_lint_diagnostics!(MATCH_WITH_COMMENTS_IN_BOTH_ARMS, @r"
+    Plugin diagnostic: Manual `unwrap_or` detected. Consider using `unwrap_or()` instead.
+     --> lib.cairo:4:14-13:5
+          let _x = match a {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_comments_in_both_arms_fixer() {
+    test_lint_fixer!(MATCH_WITH_COMMENTS_IN_BOTH_ARMS, @r"
+    fn main() {
+        let a: Option<u128> = Option::Some(42);
+        let _x = match a {
+            Option::Some(v) => {
+                // some arm
+                v
+            },
+            Option::None => {
+                // none arm
+                777
+            },
+        };
     }
     ");
 }
