@@ -419,97 +419,90 @@ pub fn check_is_default(db: &dyn Database, expr: &Expr, arenas: &Arenas) -> bool
     }
 }
 
-/// Builds a fix that replaces `node` with `replacement` without losing the comments inside `node`.
+/// Builds a fix that replaces the code of `node` with `replacement`, or returns `None` if the fix
+/// would drop a comment.
 ///
-/// Comments are read from the syntax trivia, so a `//` inside a string literal is never taken for
-/// a comment. Comments inside `kept` nodes are skipped, as `replacement` already contains their
-/// text. When `node` has other comments, the whole enclosing statement is rewritten and the
-/// comments are put on their own lines above it, e.g. above the `let` of `let x = match ...;`.
-/// The trivia around the rewritten code is kept as is.
-pub fn fix_keeping_comments<'db>(
+/// `kept` are the spans whose text is reused in `replacement`, so their comments survive the fix.
+/// Any other comment inside the code of `node` would be lost, and moving it somewhere else could
+/// leave it misplaced or meaningless, so the fix is skipped. The diagnostic is still emitted.
+/// The trivia around the code of `node` is kept as is.
+pub fn fix_unless_comments_lost<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
     replacement: &str,
-    kept: &[SyntaxNode<'db>],
+    kept: &[TextSpan],
     description: String,
-) -> InternalFix<'db> {
+) -> Option<InternalFix<'db>> {
+    let node_span = node.span(db);
     let node_code_span = node.span_without_trivia(db);
-    let comments = node
-        .descendants(db)
-        .filter(|descendant| {
-            matches!(
-                descendant.kind(db),
-                SyntaxKind::TokenSingleLineComment
-                    | SyntaxKind::TokenSingleLineDocComment
-                    | SyntaxKind::TokenSingleLineInnerComment
-            ) && node_code_span.contains(descendant.span(db))
-                && !kept
-                    .iter()
-                    .any(|kept| kept.span(db).contains(descendant.span(db)))
-        })
-        .map(|comment| comment.get_text(db).trim_end())
-        .collect::<Vec<_>>();
+    if has_comments_outside(db, node, node_code_span, kept) {
+        return None;
+    }
 
-    // Comments can't stay in the middle of the rewritten code, so they go above the statement.
-    // Without comments, only `node` is replaced, so fixes of other parts of the statement still apply.
-    let target = if comments.is_empty() {
-        node
-    } else {
-        node.ancestors_with_self(db)
-            .find(|ancestor| AstStatement::cast(db, *ancestor).is_some())
-            .unwrap_or(node)
-    };
+    let text_between = |start, end| node.get_text_of_span(db, TextSpan::new(start, end));
+    let leading_trivia = text_between(node_span.start, node_code_span.start);
+    let trailing_trivia = text_between(node_code_span.end, node_span.end);
 
-    let target_span = target.span(db);
-    let target_code_span = target.span_without_trivia(db);
-    let text_between = |start, end| target.get_text_of_span(db, TextSpan::new(start, end));
-
-    let leading_trivia = text_between(target_span.start, target_code_span.start);
-    let code_before = text_between(target_code_span.start, node_code_span.start);
-    let code_after = text_between(node_code_span.end, target_code_span.end);
-    let trailing_trivia = text_between(target_code_span.end, target_span.end);
-
-    let indent = &leading_trivia[leading_trivia.rfind('\n').map_or(0, |index| index + 1)..];
-    let comments = comments
-        .iter()
-        .map(|comment| format!("{comment}\n{indent}"))
-        .collect::<String>();
-
-    InternalFix {
-        node: target,
-        suggestion: format!(
-            "{leading_trivia}{comments}{code_before}{replacement}{code_after}{trailing_trivia}"
-        ),
+    Some(InternalFix {
+        node,
+        suggestion: format!("{leading_trivia}{replacement}{trailing_trivia}"),
         description,
         import_addition_paths: None,
-    }
+    })
 }
 
-#[tracing::instrument(skip_all, level = "trace")]
-pub fn fix_manual<'db>(func_name: &str, db: &'db dyn Database, node: SyntaxNode<'db>) -> String {
+/// Checks if `node` has a comment within `span` that is not inside any of the `kept` spans.
+///
+/// Comments are read from the syntax trivia, so a `//` inside a string literal is never taken for
+/// a comment.
+pub fn has_comments_outside<'db>(
+    db: &'db dyn Database,
+    node: SyntaxNode<'db>,
+    span: TextSpan,
+    kept: &[TextSpan],
+) -> bool {
+    node.descendants(db).any(|descendant| {
+        matches!(
+            descendant.kind(db),
+            SyntaxKind::TokenSingleLineComment
+                | SyntaxKind::TokenSingleLineDocComment
+                | SyntaxKind::TokenSingleLineInnerComment
+        ) && span.contains(descendant.span(db))
+            && !kept.iter().any(|kept| kept.contains(descendant.span(db)))
+    })
+}
+
+/// Returns the code span of the expression matched by a `match` or an `if let`.
+///
+/// Fixers reuse the text of this expression, so the comments inside it are kept.
+pub fn matched_expr_code_span<'db>(db: &'db dyn Database, node: SyntaxNode<'db>) -> TextSpan {
+    matched_expr(db, node).span_without_trivia(db)
+}
+
+fn matched_expr<'db>(db: &'db dyn Database, node: SyntaxNode<'db>) -> SyntaxNode<'db> {
     match node.kind(db) {
-        SyntaxKind::ExprMatch => {
-            let expr_match = AstExprMatch::from_syntax_node(db, node);
-
-            let option_var_name = expr_match.expr(db).as_syntax_node().get_text(db);
-
-            format!("{}.{func_name}()", option_var_name.trim_end())
-        }
+        SyntaxKind::ExprMatch => AstExprMatch::from_syntax_node(db, node)
+            .expr(db)
+            .as_syntax_node(),
         SyntaxKind::ExprIf => {
             let expr_if = AstExprIf::from_syntax_node(db, node);
             let mut conditions = expr_if.conditions(db).elements(db);
             let condition = conditions.next().expect("Expected at least one condition");
 
-            let var_name = if let AstCondition::Let(condition_let) = condition {
-                condition_let.expr(db).as_syntax_node().get_text(db)
+            if let AstCondition::Let(condition_let) = condition {
+                condition_let.expr(db).as_syntax_node()
             } else {
                 panic!("Expected an ConditionLet condition")
-            };
-
-            format!("{}.{func_name}()", var_name.trim_end())
+            }
         }
         _ => panic!("SyntaxKind should be either ExprIf or ExprMatch"),
     }
+}
+
+#[tracing::instrument(skip_all, level = "trace")]
+pub fn fix_manual<'db>(func_name: &str, db: &'db dyn Database, node: SyntaxNode<'db>) -> String {
+    let var_name = matched_expr(db, node).get_text(db);
+    format!("{}.{func_name}()", var_name.trim_end())
 }
 
 pub fn extract_err<'db>(db: &'db dyn Database, arm: &AstMatchArm<'db>) -> String {

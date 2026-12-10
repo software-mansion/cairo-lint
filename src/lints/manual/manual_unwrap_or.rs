@@ -1,12 +1,13 @@
 use cairo_lang_defs::ids::{FunctionWithBodyId, ModuleItemId};
 use cairo_lang_defs::plugin::PluginDiagnostic;
 use cairo_lang_diagnostics::Severity;
+use cairo_lang_filesystem::span::TextSpan;
 use cairo_lang_semantic::items::function_with_body::FunctionWithBodySemantic;
 use cairo_lang_semantic::types::TypesSemantic;
 use cairo_lang_semantic::{Arenas, ExprIf, ExprMatch};
 use cairo_lang_syntax::node::{SyntaxNode, TypedStablePtr, TypedSyntaxNode, ast};
 
-use crate::lints::manual::helpers::{MatchOnOption, MatchOnResult, fix_keeping_comments};
+use crate::lints::manual::helpers::{MatchOnOption, MatchOnResult, fix_unless_comments_lost};
 use crate::{
     context::CairoLintKind,
     fixer::InternalFix,
@@ -135,7 +136,7 @@ fn fix_manual_unwrap_or<'db>(
 ) -> Option<InternalFix<'db>> {
     let expr = ast::Expr::from_syntax_node(db, node);
 
-    let (matched_expr, reused_nodes, or_body) = match &expr {
+    let (matched_expr, kept_spans, or_body) = match &expr {
         ast::Expr::Match(expr_match) => {
             let or_arm = MatchOnOption::try_new(db, expr_match)
                 .map(|match_on_option| match_on_option.none_arm)
@@ -186,13 +187,29 @@ fn fix_manual_unwrap_or<'db>(
             };
 
             let matched_expr = expr_match.expr(db).as_syntax_node();
-            let mut reused_nodes = vec![matched_expr, or_arm.expression(db).as_syntax_node()];
+            let or_expr_span = or_arm
+                .expression(db)
+                .as_syntax_node()
+                .span_without_trivia(db);
             // The comments after the arrow are part of `or_body` only if the arm is not a block.
-            if !matches!(or_arm.expression(db), ast::Expr::Block(_)) {
-                reused_nodes.push(or_arm.arrow(db).as_syntax_node());
-            }
+            let or_body_span = if matches!(or_arm.expression(db), ast::Expr::Block(_)) {
+                or_expr_span
+            } else {
+                TextSpan::new(
+                    or_arm
+                        .arrow(db)
+                        .as_syntax_node()
+                        .span_without_trivia(db)
+                        .end,
+                    or_expr_span.end,
+                )
+            };
 
-            (matched_expr, reused_nodes, or_body)
+            (
+                matched_expr,
+                vec![matched_expr.span_without_trivia(db), or_body_span],
+                or_body,
+            )
         }
 
         ast::Expr::If(expr_if) => {
@@ -231,7 +248,13 @@ fn fix_manual_unwrap_or<'db>(
 
             (
                 condition,
-                vec![condition, else_clause.else_block_or_if(db).as_syntax_node()],
+                vec![
+                    condition.span_without_trivia(db),
+                    else_clause
+                        .else_block_or_if(db)
+                        .as_syntax_node()
+                        .span_without_trivia(db),
+                ],
                 or_body,
             )
         }
@@ -239,16 +262,16 @@ fn fix_manual_unwrap_or<'db>(
         _ => panic!("The expression is expected to be either a `match` or an `if` statement."),
     };
 
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &format!(
             "{}.unwrap_or({or_body})",
             matched_expr.get_text(db).trim_end()
         ),
-        &reused_nodes,
+        &kept_spans,
         ManualUnwrapOr.fix_message().unwrap().to_string(),
-    ))
+    )
 }
 
 // Adjusts the arm body indentation to align with the match closing bracket.

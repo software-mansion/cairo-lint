@@ -192,8 +192,13 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        // do something
-        let _foo = foo.is_none();
+        let _foo = match foo {
+            Option::Some(_) => {
+                // do something
+                false
+            },
+            Option::None => true,
+        };
     }
     ");
 }
@@ -217,8 +222,13 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        // do something
-        let _foo = foo.is_none();
+        let _foo = match foo {
+            Option::Some(_) => false,
+            Option::None => {
+                // do something
+                true
+            },
+        };
     }
     ");
 }
@@ -362,8 +372,12 @@ fn test_if_let_with_comment_in_else_fixer() {
     test_lint_fixer!(TEST_IF_LET_WITH_COMMENT_IN_ELSE, @r"
     fn main() {
         let foo: Option<i32> = Option::None;
-        // nothing here
-        let _foo = foo.is_none();
+        let _foo = if let Option::Some(_) = foo {
+            false
+        } else {
+            // nothing here
+            true
+        };
     }
     ");
 }

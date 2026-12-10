@@ -250,8 +250,14 @@ fn test_basic_err_block_fixer() {
     fn main() {
         let foo: Result<i32> = Result::Err('err');
         // This is just a variable.
-        // let _a = 5;
-        let _foo = foo.err();
+        let _foo = match foo {
+            Result::Ok(_) => {
+                // let _a = 5;
+
+                Option::None
+            },
+            Result::Err(x) => { Option::Some(x) },
+        };
     }
     ");
 }
@@ -319,9 +325,16 @@ fn test_with_comments_in_arms_fixer() {
     test_lint_fixer!(TEST_WITH_COMMENTS_IN_ARMS, @r"
     fn main() {
         let res_val: Result<i32> = Result::Err('err');
-        // ok arm
-        // err arm
-        let _a = res_val.err();
+        let _a = match res_val {
+            Result::Ok(_) => {
+                // ok arm
+                Option::None
+            },
+            Result::Err(x) => {
+                // err arm
+                Option::Some(x)
+            },
+        };
     }
     ");
 }

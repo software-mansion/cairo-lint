@@ -411,11 +411,16 @@ fn match_with_comments_in_both_arms_fixer() {
 
     fn main() {
         let a: Option<Struct> = Option::Some(Struct { x: 0x0 });
-        // some arm
-        let _x = a.unwrap_or_else(|| {
-            // none arm
-            Struct { x: 0x1 }
-        });
+        let _x = match a {
+            Option::Some(v) => {
+                // some arm
+                v
+            },
+            Option::None => {
+                // none arm
+                Struct { x: 0x1 }
+            },
+        };
     }
     ");
 }

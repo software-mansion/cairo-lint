@@ -318,8 +318,13 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        // do something
-        let _foo = foo.expect('err');
+        let _foo = match foo {
+            Option::Some(x) => {
+                // do something
+                x
+            },
+            Option::None => core::panic_with_felt252('err'),
+        };
     }
     ");
 }
@@ -343,8 +348,13 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        // do something
-        let _foo = foo.expect('err');
+        let _foo = match foo {
+            Option::Some(x) => x,
+            Option::None => {
+                // do something
+                core::panic_with_felt252('err')
+            },
+        };
     }
     ");
 }
@@ -627,8 +637,12 @@ fn test_if_let_with_comment_in_if_block_fixer() {
     test_lint_fixer!(TEST_IF_LET_WITH_COMMENT_IN_IF_BLOCK, @r"
     fn main() {
         let foo: Option<i32> = Option::None;
-        // keep this
-        let _foo = foo.expect('err');
+        let _foo = if let Option::Some(x) = foo {
+            // keep this
+            x
+        } else {
+            core::panic_with_felt252('err')
+        };
     }
     ");
 }
