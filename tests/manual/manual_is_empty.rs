@@ -505,8 +505,8 @@ fn test_manual_is_empty_with_comment_fixer() {
     test_lint_fixer!(TEST_MANUAL_IS_EMPTY_WITH_COMMENT, @r"
     fn main() {
         let a: Array<felt252> = array![];
-        // number of items
-        let _vl = if a.is_empty() {
+        let _vl = if a.len() // number of items
+        == 0 {
             true
         } else {
             false

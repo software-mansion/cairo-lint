@@ -1156,8 +1156,13 @@ fn match_with_result_ok_comment_fixer() {
     test_lint_fixer!(MATCH_WITH_RESULT_OK_COMMENT, @r"
     fn main() {
         let a: Result<[u64; 2], felt252> = Result::Ok([10, 20]);
-        // this is ok arm
-        a.unwrap_or([1, 2]);
+        match a {
+            Result::Ok(v) => {
+                // this is ok arm
+                v
+            },
+            Result::Err(_) => [1, 2],
+        };
     }
     ");
 }
@@ -1181,8 +1186,12 @@ fn if_let_with_option_some_comment_fixer() {
     fn main() {
         let a: Option<u128> = Option::Some(42);
 
-        // some comment
-        a.unwrap_or(777);
+        if let Option::Some(v) = a {
+            // some comment
+            v
+        } else {
+            777
+        };
     }
     ");
 }
@@ -1401,11 +1410,16 @@ fn match_with_comments_in_both_arms_fixer() {
     test_lint_fixer!(MATCH_WITH_COMMENTS_IN_BOTH_ARMS, @r"
     fn main() {
         let a: Option<u128> = Option::Some(42);
-        // some arm
-        let _x = a.unwrap_or({
-            // none arm
-            777
-        });
+        let _x = match a {
+            Option::Some(v) => {
+                // some arm
+                v
+            },
+            Option::None => {
+                // none arm
+                777
+            },
+        };
     }
     ");
 }

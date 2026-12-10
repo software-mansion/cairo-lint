@@ -9,7 +9,7 @@ use cairo_lang_syntax::node::{
 use crate::{
     context::CairoLintKind,
     fixer::InternalFix,
-    lints::manual::helpers::fix_keeping_comments,
+    lints::manual::helpers::fix_unless_comments_lost,
     queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions},
 };
 use crate::{
@@ -131,11 +131,11 @@ pub fn fix_manual_unwrap_or_default<'db>(
         _ => panic!("The expression is expected to be either a `match` or an `if` statement."),
     };
 
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &format!("{}.unwrap_or_default()", matched_expr.get_text(db).trim()),
-        &[matched_expr],
+        &[matched_expr.span_without_trivia(db)],
         ManualUnwrapOrDefault.fix_message().unwrap().to_string(),
-    ))
+    )
 }

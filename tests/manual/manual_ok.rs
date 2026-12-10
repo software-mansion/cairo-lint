@@ -280,9 +280,16 @@ fn test_with_comments_in_arms_fixer() {
     test_lint_fixer!(TEST_WITH_COMMENTS_IN_ARMS, @r"
     fn main() {
         let res_val: Result<i32> = Result::Err('err');
-        // ok arm
-        // err arm
-        let _a = res_val.ok();
+        let _a = match res_val {
+            Result::Ok(x) => {
+                // ok arm
+                Option::Some(x)
+            },
+            Result::Err(_) => {
+                // err arm
+                Option::None
+            },
+        };
     }
     ");
 }

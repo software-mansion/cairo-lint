@@ -12,7 +12,8 @@ use crate::context::{CairoLintKind, Lint};
 
 use crate::fixer::InternalFix;
 use crate::lints::manual::helpers::{
-    MatchOnOption, MatchOnResult, expr_if_get_var_name_and_err, extract_err, fix_keeping_comments,
+    MatchOnOption, MatchOnResult, expr_if_get_var_name_and_err, extract_err,
+    fix_unless_comments_lost, matched_expr_code_span,
 };
 use crate::lints::manual::{ManualLint, check_manual, check_manual_if};
 use crate::queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions};
@@ -157,11 +158,11 @@ pub fn fix_manual_expect<'db>(
         }
         _ => panic!("SyntaxKind should be either ExprIf or ExprMatch"),
     };
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix,
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualExpect.fix_message().unwrap().to_string(),
-    ))
+    )
 }

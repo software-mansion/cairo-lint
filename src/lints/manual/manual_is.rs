@@ -10,7 +10,7 @@ use crate::fixer::InternalFix;
 use crate::lints::manual::{ManualLint, check_manual, check_manual_if};
 use crate::queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions};
 
-use super::helpers::{fix_keeping_comments, fix_manual};
+use super::helpers::{fix_manual, fix_unless_comments_lost, matched_expr_code_span};
 
 use salsa::Database;
 
@@ -318,13 +318,13 @@ pub fn fix_manual_is_some<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix_manual("is_some", db, node),
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualIsSome.fix_message().unwrap().to_string(),
-    ))
+    )
 }
 
 /// Rewrites a manual implementation of is_none
@@ -333,13 +333,13 @@ pub fn fix_manual_is_none<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix_manual("is_none", db, node),
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualIsNone.fix_message().unwrap().to_string(),
-    ))
+    )
 }
 
 /// Rewrites a manual implementation of is_ok
@@ -348,13 +348,13 @@ pub fn fix_manual_is_ok<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix_manual("is_ok", db, node),
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualIsOk.fix_message().unwrap().to_string(),
-    ))
+    )
 }
 
 /// Rewrites a manual implementation of is_err
@@ -363,11 +363,11 @@ pub fn fix_manual_is_err<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix_manual("is_err", db, node),
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualIsErr.fix_message().unwrap().to_string(),
-    ))
+    )
 }

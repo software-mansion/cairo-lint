@@ -1,7 +1,7 @@
 use crate::context::{CairoLintKind, Lint};
 
 use crate::fixer::InternalFix;
-use crate::lints::manual::helpers::fix_keeping_comments;
+use crate::lints::manual::helpers::fix_unless_comments_lost;
 use crate::lints::{ARRAY, SPAN, U32, function_trait_name_from_fn_id};
 use crate::mappings::get_originating_syntax_node_for;
 use crate::queries::{
@@ -153,16 +153,16 @@ pub fn fix_manual_is_empty<'db>(
         _ => return None,
     };
 
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &format!(
             "{}.is_empty()",
             node_for_wrapping.get_text_without_trivia(db).to_string(db)
         ),
-        &[node_for_wrapping],
+        &[node_for_wrapping.span_without_trivia(db)],
         ManualIsEmpty.fix_message().unwrap().to_string(),
-    ))
+    )
 }
 
 fn check_if_comparison_args_are_incorrect<'db>(

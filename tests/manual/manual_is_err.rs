@@ -295,9 +295,16 @@ fn test_with_comments_in_arms_fixer() {
     test_lint_fixer!(TEST_WITH_COMMENTS_IN_ARMS, @r"
     fn main() {
         let res_val: Result<i32> = Result::Err('err');
-        // ok arm
-        // err arm
-        let _a = res_val.is_err();
+        let _a = match res_val {
+            Result::Ok(_) => {
+                // ok arm
+                false
+            },
+            Result::Err(_) => {
+                // err arm
+                true
+            },
+        };
     }
     ");
 }

@@ -10,7 +10,7 @@ use crate::fixer::InternalFix;
 use crate::lints::manual::{ManualLint, check_manual, check_manual_if};
 use crate::queries::{get_all_function_bodies, get_all_if_expressions, get_all_match_expressions};
 
-use super::helpers::{fix_keeping_comments, fix_manual};
+use super::helpers::{fix_manual, fix_unless_comments_lost, matched_expr_code_span};
 
 use salsa::Database;
 
@@ -108,11 +108,11 @@ pub fn fix_manual_ok<'db>(
     db: &'db dyn Database,
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
-    Some(fix_keeping_comments(
+    fix_unless_comments_lost(
         db,
         node,
         &fix_manual("ok", db, node),
-        &[],
+        &[matched_expr_code_span(db, node)],
         ManualOk.fix_message().unwrap().to_string(),
-    ))
+    )
 }
