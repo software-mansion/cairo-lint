@@ -711,3 +711,155 @@ fn test_manual_assert_with_panic_in_else_block_fixer() {
     }
     "#);
 }
+
+const TEST_MANUAL_ASSERT_WITH_LET_IN_ELSE_BLOCK: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        panic!("a shouldn't be equal to 5");
+    } else {
+        let _b = a;
+    }
+}
+"#;
+
+const TEST_MANUAL_ASSERT_WITH_LET_IN_IF_BLOCK: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        let _b = a;
+    } else {
+        panic!("a should be equal to 5");
+    }
+}
+"#;
+
+const TEST_MANUAL_ASSERT_WITH_EMPTY_ELSE_BLOCK: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        panic!("a shouldn't be equal to 5");
+    } else {}
+}
+"#;
+
+const TEST_MANUAL_ASSERT_WITH_PANIC_FUNCTION_CALL: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        core::panics::panic(array!['a shouldn\'t be 5']);
+    }
+}
+"#;
+
+#[test]
+fn test_manual_assert_with_let_in_else_block_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_LET_IN_ELSE_BLOCK, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:5:9
+            panic!("a shouldn't be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-8:5
+          if a == 5 {
+     _____^
+    | ...
+    |     }
+    |_____^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_let_in_else_block_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_LET_IN_ELSE_BLOCK, @r#"
+    fn main() {
+        let a = 5;
+        assert!(!(a == 5), "a shouldn't be equal to 5");
+        let _b = a;
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_let_in_if_block_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_LET_IN_IF_BLOCK, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:7:9
+            panic!("a should be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-8:5
+          if a == 5 {
+     _____^
+    | ...
+    |     }
+    |_____^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_let_in_if_block_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_LET_IN_IF_BLOCK, @r#"
+    fn main() {
+        let a = 5;
+        assert!(a == 5, "a should be equal to 5");
+        let _b = a;
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_empty_else_block_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_EMPTY_ELSE_BLOCK, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:5:9
+            panic!("a shouldn't be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-6:13
+          if a == 5 {
+     _____^
+    |         panic!("a shouldn't be equal to 5");
+    |     } else {}
+    |_____________^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_empty_else_block_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_EMPTY_ELSE_BLOCK, @r#"
+    fn main() {
+        let a = 5;
+        assert!(!(a == 5), "a shouldn't be equal to 5");
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_panic_function_call_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_PANIC_FUNCTION_CALL, @r"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:5:9
+            core::panics::panic(array!['a shouldn\'t be 5']);
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-6:5
+          if a == 5 {
+     _____^
+    |         core::panics::panic(array!['a shouldn\'t be 5']);
+    |     }
+    |_____^
+    ");
+}
+
+#[test]
+fn test_manual_assert_with_panic_function_call_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_PANIC_FUNCTION_CALL, @r"
+    fn main() {
+        let a = 5;
+        if a == 5 {
+            core::panics::panic(array!['a shouldn\'t be 5']);
+        }
+    }
+    ");
+}
