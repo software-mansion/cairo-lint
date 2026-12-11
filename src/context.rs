@@ -90,6 +90,8 @@ use crate::lints::single_match::EqualityMatch;
 use crate::lints::single_match::check_single_matches;
 use crate::lints::unit_return_type::UnitReturnType;
 use crate::lints::unit_return_type::check_unit_return_type;
+use crate::lints::unwrap_or_else_with_default::UnwrapOrElseWithDefault;
+use crate::lints::unwrap_or_else_with_default::check_unwrap_or_else_with_default;
 use crate::lints::unwrap_syscall::UnwrapSyscall;
 use crate::lints::unwrap_syscall::check_unwrap_syscall;
 use cairo_lang_defs::{ids::ModuleItemId, plugin::PluginDiagnostic};
@@ -154,6 +156,7 @@ pub enum CairoLintKind {
     RedundantInto,
     InefficientUnwrapOr,
     ManualUnwrapOrElse,
+    UnwrapOrElseWithDefault,
 }
 
 pub trait Lint: Sync + Send {
@@ -408,6 +411,10 @@ impl LintContext {
             LintRuleGroup {
                 lints: vec![Box::new(AssertOnConst)],
                 check_function: check_assert_on_const,
+            },
+            LintRuleGroup {
+                lints: vec![Box::new(UnwrapOrElseWithDefault)],
+                check_function: check_unwrap_or_else_with_default,
             },
         ]
     }
