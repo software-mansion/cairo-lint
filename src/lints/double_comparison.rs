@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use cairo_lang_defs::ids::ModuleItemId;
 use cairo_lang_defs::plugin::PluginDiagnostic;
 use cairo_lang_diagnostics::Severity;
+use cairo_lang_filesystem::ids::SmolStrId;
 use cairo_lang_semantic::{
     Arenas, Expr, ExprFunctionCall, ExprFunctionCallArg, ExprLogicalOperator, LogicalOperator,
 };
@@ -297,17 +298,24 @@ fn check_single_double_comparison<'db>(
         }
         _ => return,
     };
-    // Get all the operands
-    let llhs_var = llhs.stable_ptr().lookup(db).as_syntax_node().get_text(db);
-    let rlhs_var = rlhs.stable_ptr().lookup(db).as_syntax_node().get_text(db);
-    let lrhs_var = lrhs.stable_ptr().lookup(db).as_syntax_node().get_text(db);
-    let rrhs_var = rrhs.stable_ptr().lookup(db).as_syntax_node().get_text(db);
+    // Get all the operands (without trivia, so that surrounding whitespace doesn't matter)
+    let llhs_var = expr_text(db, llhs);
+    let rlhs_var = expr_text(db, rlhs);
+    let lrhs_var = expr_text(db, lrhs);
+    let rrhs_var = expr_text(db, rrhs);
     // Put them in a hashset to check equality without order
     let lhs: HashSet<_> = HashSet::from_iter([llhs_var, rlhs_var]);
     let rhs: HashSet<_> = HashSet::from_iter([lrhs_var, rrhs_var]);
     if lhs != rhs {
         return;
     }
+    // If the operands of the right comparison are swapped (e.g. `x < y || y < x`), mirror its
+    // operator so that both comparisons are read in the same direction.
+    let rhs_fn_trait_name = if llhs_var != rlhs_var && llhs_var == rrhs_var {
+        mirrored_comparison(&rhs_fn_trait_name)
+    } else {
+        &rhs_fn_trait_name
+    };
 
     // TODO: support other expressions like tuples and literals
     let should_return = match (llhs, rlhs) {
@@ -330,7 +338,7 @@ fn check_single_double_comparison<'db>(
 
     if is_simplifiable_double_comparison(
         &lhs_fn_trait_name,
-        &rhs_fn_trait_name,
+        rhs_fn_trait_name,
         &logical_operator_exprs.op,
     ) {
         diagnostics.push(PluginDiagnostic {
@@ -342,7 +350,7 @@ fn check_single_double_comparison<'db>(
         });
     } else if is_redundant_double_comparison(
         &lhs_fn_trait_name,
-        &rhs_fn_trait_name,
+        rhs_fn_trait_name,
         &logical_operator_exprs.op,
     ) {
         diagnostics.push(PluginDiagnostic {
@@ -354,7 +362,7 @@ fn check_single_double_comparison<'db>(
         });
     } else if is_contradictory_double_comparison(
         &lhs_fn_trait_name,
-        &rhs_fn_trait_name,
+        rhs_fn_trait_name,
         &logical_operator_exprs.op,
     ) {
         diagnostics.push(PluginDiagnostic {
@@ -376,11 +384,14 @@ fn check_impossible_comparison<'db>(
     db: &'db dyn Database,
     arenas: &Arenas<'db>,
 ) -> bool {
-    let (lhs_var, lhs_literal) = match (&lhs_comparison.args[0], &lhs_comparison.args[1]) {
+    let (lhs_var, lhs_literal, lhs_op) = match (&lhs_comparison.args[0], &lhs_comparison.args[1]) {
         (ExprFunctionCallArg::Value(l_expr_id), ExprFunctionCallArg::Value(r_expr_id)) => {
             match (&arenas.exprs[*l_expr_id], &arenas.exprs[*r_expr_id]) {
-                (Expr::Var(var), Expr::Literal(literal)) => (var, literal),
-                (Expr::Literal(literal), Expr::Var(var)) => (var, literal),
+                (Expr::Var(var), Expr::Literal(literal)) => (var, literal, lhs_op),
+                // `literal < var` is the same as `var > literal`.
+                (Expr::Literal(literal), Expr::Var(var)) => {
+                    (var, literal, mirrored_comparison(lhs_op))
+                }
                 _ => {
                     return false;
                 }
@@ -390,11 +401,14 @@ fn check_impossible_comparison<'db>(
             return false;
         }
     };
-    let (rhs_var, rhs_literal) = match (&rhs_comparison.args[0], &rhs_comparison.args[1]) {
+    let (rhs_var, rhs_literal, rhs_op) = match (&rhs_comparison.args[0], &rhs_comparison.args[1]) {
         (ExprFunctionCallArg::Value(l_expr_id), ExprFunctionCallArg::Value(r_expr_id)) => {
             match (&arenas.exprs[*l_expr_id], &arenas.exprs[*r_expr_id]) {
-                (Expr::Var(var), Expr::Literal(literal)) => (var, literal),
-                (Expr::Literal(literal), Expr::Var(var)) => (var, literal),
+                (Expr::Var(var), Expr::Literal(literal)) => (var, literal, rhs_op),
+                // `literal < var` is the same as `var > literal`.
+                (Expr::Literal(literal), Expr::Var(var)) => {
+                    (var, literal, mirrored_comparison(rhs_op))
+                }
                 _ => {
                     return false;
                 }
@@ -405,8 +419,16 @@ fn check_impossible_comparison<'db>(
         }
     };
 
-    if lhs_var.stable_ptr.lookup(db).as_syntax_node().get_text(db)
-        != rhs_var.stable_ptr.lookup(db).as_syntax_node().get_text(db)
+    if lhs_var
+        .stable_ptr
+        .lookup(db)
+        .as_syntax_node()
+        .get_text_without_trivia(db)
+        != rhs_var
+            .stable_ptr
+            .lookup(db)
+            .as_syntax_node()
+            .get_text_without_trivia(db)
     {
         return false;
     }
@@ -421,6 +443,26 @@ fn check_impossible_comparison<'db>(
         (LE, LogicalOperator::AndAnd, GT) => lhs_literal.value <= rhs_literal.value,
         (LE, LogicalOperator::AndAnd, GE) => lhs_literal.value < rhs_literal.value,
         _ => false,
+    }
+}
+
+/// Returns the source text of the expression, ignoring surrounding whitespace and comments.
+fn expr_text<'db>(db: &'db dyn Database, expr: &Expr<'db>) -> SmolStrId<'db> {
+    expr.stable_ptr()
+        .lookup(db)
+        .as_syntax_node()
+        .get_text_without_trivia(db)
+}
+
+/// Returns the comparison that is equivalent to the given one with its operands swapped
+/// (e.g. `a < b` is the same as `b > a`).
+fn mirrored_comparison(op: &str) -> &str {
+    match op {
+        LT => GT,
+        GT => LT,
+        LE => GE,
+        GE => LE,
+        _ => op,
     }
 }
 
@@ -515,32 +557,35 @@ pub fn fix_contradictory_comparison<'db>(
 
 /// Rewrites a double comparison. Ex: `a > b || a == b` to `a >= b`
 pub fn fix_double_comparison<'db>(db: &'db dyn Database, node: SyntaxNode<'db>) -> Option<String> {
-    let expr = AstExpr::from_syntax_node(db, node);
+    let AstExpr::Binary(binary_op) = AstExpr::from_syntax_node(db, node) else {
+        return None;
+    };
+    let (AstExpr::Binary(lhs), AstExpr::Binary(rhs)) = (binary_op.lhs(db), binary_op.rhs(db))
+    else {
+        return None;
+    };
+    let lhs_op = lhs.op(db);
+    let operator_to_replace = operator_to_replace(&lhs_op)?;
+    let lhs_op = comparison_trait_fn(&lhs_op)?;
+    let mut rhs_op = comparison_trait_fn(&rhs.op(db))?;
 
-    if let AstExpr::Binary(binary_op) = expr {
-        let lhs = binary_op.lhs(db);
-        let rhs = binary_op.rhs(db);
-        let middle_op = binary_op.op(db);
-
-        if let (Some(lhs_op), Some(rhs_op)) = (
-            extract_binary_operator_expr(&lhs, db),
-            extract_binary_operator_expr(&rhs, db),
-        ) && let Some(simplified_op) =
-            determine_simplified_operator(&lhs_op, &rhs_op, &middle_op)
-            && let Some(operator_to_replace) = operator_to_replace(lhs_op)
-        {
-            let lhs_text = lhs
-                .as_syntax_node()
-                .get_text(db)
-                .replace(operator_to_replace, simplified_op);
-            return Some(lhs_text.to_string());
-        }
+    // Read both comparisons in the same direction (e.g. `a < b || b < a` is `a < b || a > b`).
+    let operand_text = |expr: AstExpr<'db>| expr.as_syntax_node().get_text_without_trivia(db);
+    let (llhs, rlhs) = (operand_text(lhs.lhs(db)), operand_text(lhs.rhs(db)));
+    let (lrhs, rrhs) = (operand_text(rhs.lhs(db)), operand_text(rhs.rhs(db)));
+    if llhs != rlhs && llhs == rrhs && rlhs == lrhs {
+        rhs_op = mirrored_comparison(rhs_op);
     }
 
-    None
+    let simplified_op = determine_simplified_operator(lhs_op, &binary_op.op(db), rhs_op)?;
+    Some(
+        lhs.as_syntax_node()
+            .get_text(db)
+            .replace(operator_to_replace, simplified_op),
+    )
 }
 
-fn operator_to_replace(lhs_op: BinaryOperator) -> Option<&'static str> {
+fn operator_to_replace(lhs_op: &BinaryOperator) -> Option<&'static str> {
     match lhs_op {
         BinaryOperator::EqEq(_) => Some("=="),
         BinaryOperator::GT(_) => Some(">"),
@@ -551,35 +596,32 @@ fn operator_to_replace(lhs_op: BinaryOperator) -> Option<&'static str> {
     }
 }
 
-fn determine_simplified_operator(
-    lhs_op: &BinaryOperator,
-    rhs_op: &BinaryOperator,
-    middle_op: &BinaryOperator,
-) -> Option<&'static str> {
-    match (lhs_op, middle_op, rhs_op) {
-        (BinaryOperator::LE(_), BinaryOperator::AndAnd(_), BinaryOperator::GE(_))
-        | (BinaryOperator::GE(_), BinaryOperator::AndAnd(_), BinaryOperator::LE(_)) => Some("=="),
-
-        (BinaryOperator::LT(_), BinaryOperator::OrOr(_), BinaryOperator::EqEq(_))
-        | (BinaryOperator::EqEq(_), BinaryOperator::OrOr(_), BinaryOperator::LT(_)) => Some("<="),
-
-        (BinaryOperator::GT(_), BinaryOperator::OrOr(_), BinaryOperator::EqEq(_))
-        | (BinaryOperator::EqEq(_), BinaryOperator::OrOr(_), BinaryOperator::GT(_)) => Some(">="),
-
-        (BinaryOperator::LT(_), BinaryOperator::OrOr(_), BinaryOperator::GT(_))
-        | (BinaryOperator::GT(_), BinaryOperator::OrOr(_), BinaryOperator::LT(_)) => Some("!="),
-
+/// Maps a comparison operator to the path of the corelib trait function it calls.
+fn comparison_trait_fn(op: &BinaryOperator) -> Option<&'static str> {
+    match op {
+        BinaryOperator::EqEq(_) => Some(EQ),
+        BinaryOperator::GT(_) => Some(GT),
+        BinaryOperator::LT(_) => Some(LT),
+        BinaryOperator::GE(_) => Some(GE),
+        BinaryOperator::LE(_) => Some(LE),
         _ => None,
     }
 }
 
-fn extract_binary_operator_expr<'db>(
-    expr: &AstExpr<'db>,
-    db: &'db dyn Database,
-) -> Option<BinaryOperator<'db>> {
-    if let AstExpr::Binary(binary_op) = expr {
-        Some(binary_op.op(db))
-    } else {
-        None
+fn determine_simplified_operator(
+    lhs_op: &str,
+    middle_op: &BinaryOperator,
+    rhs_op: &str,
+) -> Option<&'static str> {
+    match (lhs_op, middle_op, rhs_op) {
+        (LE, BinaryOperator::AndAnd(_), GE) | (GE, BinaryOperator::AndAnd(_), LE) => Some("=="),
+
+        (LT, BinaryOperator::OrOr(_), EQ) | (EQ, BinaryOperator::OrOr(_), LT) => Some("<="),
+
+        (GT, BinaryOperator::OrOr(_), EQ) | (EQ, BinaryOperator::OrOr(_), GT) => Some(">="),
+
+        (LT, BinaryOperator::OrOr(_), GT) | (GT, BinaryOperator::OrOr(_), LT) => Some("!="),
+
+        _ => None,
     }
 }
