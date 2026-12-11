@@ -1060,3 +1060,186 @@ fn impossible_comparison_with_else_clause_fixer() {
     }
     ");
 }
+
+const SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION: &str = r#"
+fn main() -> bool {
+    let x = 5_u32;
+    let y = 10_u32;
+    x <= y && y >= x
+}
+"#;
+
+#[test]
+fn simplifiable_comparison_swapped_operands_same_direction_diagnostics() {
+    test_lint_diagnostics!(SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION, @r#"
+    "#);
+}
+
+#[test]
+fn simplifiable_comparison_swapped_operands_same_direction_fixer() {
+    test_lint_fixer!(SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION, @r"
+    fn main() -> bool {
+        let x = 5_u32;
+        let y = 10_u32;
+        x <= y && y >= x
+    }
+    ");
+}
+
+const SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS: &str = r#"
+fn main() -> bool {
+    let x = 5_u32;
+    let y = 10_u32;
+    x == y || y > x
+}
+"#;
+
+#[test]
+fn simplifiable_comparison_swapped_operands_diagnostics() {
+    test_lint_diagnostics!(SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS, @r"
+    Plugin diagnostic: This double comparison can be simplified.
+     --> lib.cairo:5:5
+        x == y || y > x
+        ^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn simplifiable_comparison_swapped_operands_fixer() {
+    test_lint_fixer!(SIMPLIFIABLE_COMPARISON_SWAPPED_OPERANDS, @r"
+    fn main() -> bool {
+        let x = 5_u32;
+        let y = 10_u32;
+        x <= y
+    }
+    ");
+}
+
+const REDUNDANT_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION: &str = r#"
+fn main() -> bool {
+    let x = 5_u32;
+    let y = 10_u32;
+    x < y || y > x
+}
+"#;
+
+#[test]
+fn redundant_comparison_swapped_operands_same_direction_diagnostics() {
+    test_lint_diagnostics!(REDUNDANT_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION, @r#"
+    "#);
+}
+
+#[test]
+fn redundant_comparison_swapped_operands_same_direction_fixer() {
+    test_lint_fixer!(REDUNDANT_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION, @r"
+    fn main() -> bool {
+        let x = 5_u32;
+        let y = 10_u32;
+        x < y || y > x
+    }
+    ");
+}
+
+const REDUNDANT_COMPARISON_SWAPPED_OPERANDS: &str = r#"
+fn main() -> bool {
+    let x = 5_u32;
+    let y = 10_u32;
+    x < y || y < x
+}
+"#;
+
+#[test]
+fn redundant_comparison_swapped_operands_diagnostics() {
+    test_lint_diagnostics!(REDUNDANT_COMPARISON_SWAPPED_OPERANDS, @r"
+    Plugin diagnostic: Redundant double comparison found. Consider simplifying to a single comparison.
+     --> lib.cairo:5:5
+        x < y || y < x
+        ^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn redundant_comparison_swapped_operands_fixer() {
+    test_lint_fixer!(REDUNDANT_COMPARISON_SWAPPED_OPERANDS, @r"
+    fn main() -> bool {
+        let x = 5_u32;
+        let y = 10_u32;
+        x != y
+    }
+    ");
+}
+
+const CONTRADICTORY_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION: &str = r#"
+fn main() -> bool {
+    let x = 5_u32;
+    let y = 10_u32;
+    x < y && y > x
+}
+"#;
+
+#[test]
+fn contradictory_comparison_swapped_operands_same_direction_diagnostics() {
+    test_lint_diagnostics!(CONTRADICTORY_COMPARISON_SWAPPED_OPERANDS_SAME_DIRECTION, @r#"
+    "#);
+}
+
+const IMPOSSIBLE_COMPARISON_LITERAL_ON_LEFT_POSSIBLE: &str = r#"
+fn main() {
+    let x: u32 = 1;
+    if 100 < x && 105 > x { //possible to reach
+    }
+}
+"#;
+
+#[test]
+fn impossible_comparison_literal_on_left_possible_diagnostics() {
+    test_lint_diagnostics!(IMPOSSIBLE_COMPARISON_LITERAL_ON_LEFT_POSSIBLE, @r#"
+    "#);
+}
+
+const IMPOSSIBLE_COMPARISON_LITERAL_ON_LEFT: &str = r#"
+fn main() {
+    let x: u32 = 1;
+    if x > 200 && 100 > x { //impossible to reach
+    }
+}
+"#;
+
+#[test]
+fn impossible_comparison_literal_on_left_diagnostics() {
+    test_lint_diagnostics!(IMPOSSIBLE_COMPARISON_LITERAL_ON_LEFT, @r"
+    Plugin diagnostic: Impossible condition, always false
+     --> lib.cairo:4:8
+        if x > 200 && 100 > x { //impossible to reach
+           ^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+const SIMPLIFIABLE_COMPARISON_IN_LET_STATEMENT: &str = r#"
+fn main() {
+    let x = 5_u32;
+    let y = 10_u32;
+    let _cond = x == y || x > y;
+}
+"#;
+
+#[test]
+fn simplifiable_comparison_in_let_statement_diagnostics() {
+    test_lint_diagnostics!(SIMPLIFIABLE_COMPARISON_IN_LET_STATEMENT, @r"
+    Plugin diagnostic: This double comparison can be simplified.
+     --> lib.cairo:5:17
+        let _cond = x == y || x > y;
+                    ^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn simplifiable_comparison_in_let_statement_fixer() {
+    test_lint_fixer!(SIMPLIFIABLE_COMPARISON_IN_LET_STATEMENT, @r"
+    fn main() {
+        let x = 5_u32;
+        let y = 10_u32;
+        let _cond = x >= y;
+    }
+    ");
+}
