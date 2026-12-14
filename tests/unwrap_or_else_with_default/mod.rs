@@ -138,6 +138,77 @@ fn main() {
 }
 "#;
 
+const OPTION_NAMED_IMPL_DEFAULT: &str = r#"
+impl One of Default<felt252> {
+    fn default() -> felt252 {
+        1
+    }
+}
+
+fn main() {
+    let x: Option<felt252> = Option::None;
+    let _y = x.unwrap_or_else(|| One::default());
+}
+"#;
+
+const OPTION_FULL_PATH_DEFAULT: &str = r#"
+fn main() {
+    let x: Option<u128> = Option::None;
+    let _y = x.unwrap_or_else(|| core::traits::Default::default());
+}
+"#;
+
+const OPTION_DEFAULT_WITH_COMMENTS: &str = r#"
+fn main() -> u128 {
+    let x: Option<u128> = Option::None;
+    // keep me
+    x.unwrap_or_else(|| Default::default()) // why
+}
+"#;
+
+const OPTION_DEFAULT_FUNCTION_CALL_SYNTAX_WITH_COMMENTS: &str = r#"
+fn main() -> u128 {
+    let x: Option<u128> = Option::None;
+    // keep me
+    OptionTrait::unwrap_or_else(x, || Default::default()) // why
+}
+"#;
+
+const OPTION_DEFAULT_WITH_COMMENT_IN_RECEIVER: &str = r#"
+fn main() -> u128 {
+    let x: Option<u128> = Option::None;
+    x
+        // keep me too
+        .unwrap_or_else(|| Default::default())
+}
+"#;
+
+const OPTION_DEFAULT_WITH_COMMENT_IN_CLOSURE: &str = r#"
+fn main() -> u128 {
+    let x: Option<u128> = Option::None;
+    x
+        .unwrap_or_else(
+            // zero is fine here
+            || Default::default(),
+        )
+}
+"#;
+
+// Code inside inline macro arguments is not linted yet, by any lint:
+// https://github.com/software-mansion/cairo-lint/issues/333
+// These tests make sure no fix lands in a wrong place until then.
+const OPTION_DEFAULT_INSIDE_ASSERT_MACRO: &str = r#"
+fn main(x: Option<u128>) {
+    assert!(x.unwrap_or_else(|| Default::default()) == 0, "m");
+}
+"#;
+
+const OPTION_DEFAULT_INSIDE_ARRAY_MACRO: &str = r#"
+fn main(x: Option<u128>) {
+    let _a = array![x.unwrap_or_else(|| Default::default())];
+}
+"#;
+
 #[test]
 fn option_default_diagnostics() {
     test_lint_diagnostics!(OPTION_DEFAULT, @"
@@ -490,6 +561,167 @@ fn unwrap_or_else_with_default_allowed_fixer() {
     fn main() {
         let x: Option<u128> = Option::None;
         let _y = x.unwrap_or_else(|| Default::default());
+    }
+    ");
+}
+
+#[test]
+fn option_named_impl_default_diagnostics() {
+    test_lint_diagnostics!(OPTION_NAMED_IMPL_DEFAULT, @"");
+}
+
+#[test]
+fn option_named_impl_default_fixer() {
+    test_lint_fixer!(OPTION_NAMED_IMPL_DEFAULT, @"
+    impl One of Default<felt252> {
+        fn default() -> felt252 {
+            1
+        }
+    }
+
+    fn main() {
+        let x: Option<felt252> = Option::None;
+        let _y = x.unwrap_or_else(|| One::default());
+    }
+    ");
+}
+
+#[test]
+fn option_full_path_default_diagnostics() {
+    test_lint_diagnostics!(OPTION_FULL_PATH_DEFAULT, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:4:14
+        let _y = x.unwrap_or_else(|| core::traits::Default::default());
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn option_full_path_default_fixer() {
+    test_lint_fixer!(OPTION_FULL_PATH_DEFAULT, @"
+    fn main() {
+        let x: Option<u128> = Option::None;
+        let _y = x.unwrap_or_default();
+    }
+    ");
+}
+
+#[test]
+fn option_default_with_comments_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_WITH_COMMENTS, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:5:5
+        x.unwrap_or_else(|| Default::default()) // why
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn option_default_with_comments_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_WITH_COMMENTS, @"
+    fn main() -> u128 {
+        let x: Option<u128> = Option::None;
+        // keep me
+        x.unwrap_or_default() // why
+    }
+    ");
+}
+
+#[test]
+fn option_default_function_call_syntax_with_comments_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_FUNCTION_CALL_SYNTAX_WITH_COMMENTS, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:5:5
+        OptionTrait::unwrap_or_else(x, || Default::default()) // why
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn option_default_function_call_syntax_with_comments_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_FUNCTION_CALL_SYNTAX_WITH_COMMENTS, @"
+    fn main() -> u128 {
+        let x: Option<u128> = Option::None;
+        // keep me
+        OptionTrait::unwrap_or_default(x) // why
+    }
+    ");
+}
+
+#[test]
+fn option_default_with_comment_in_receiver_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_WITH_COMMENT_IN_RECEIVER, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:4:5-6:46
+          x
+     _____^
+    |         // keep me too
+    |         .unwrap_or_else(|| Default::default())
+    |______________________________________________^
+    ");
+}
+
+#[test]
+fn option_default_with_comment_in_receiver_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_WITH_COMMENT_IN_RECEIVER, @"
+    fn main() -> u128 {
+        let x: Option<u128> = Option::None;
+        x // keep me too
+        .unwrap_or_default()
+    }
+    ");
+}
+
+#[test]
+fn option_default_with_comment_in_closure_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_WITH_COMMENT_IN_CLOSURE, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:4:5-8:9
+          x
+     _____^
+    | ...
+    |         )
+    |_________^
+    ");
+}
+
+#[test]
+fn option_default_with_comment_in_closure_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_WITH_COMMENT_IN_CLOSURE, @"
+    fn main() -> u128 {
+        let x: Option<u128> = Option::None;
+        x.unwrap_or_else(
+            // zero is fine here
+            || Default::default(),
+        )
+    }
+    ");
+}
+
+#[test]
+fn option_default_inside_assert_macro_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_INSIDE_ASSERT_MACRO, @"");
+}
+
+#[test]
+fn option_default_inside_assert_macro_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_INSIDE_ASSERT_MACRO, @r#"
+    fn main(x: Option<u128>) {
+        assert!(x.unwrap_or_else(|| Default::default()) == 0, "m");
+    }
+    "#);
+}
+
+#[test]
+fn option_default_inside_array_macro_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_INSIDE_ARRAY_MACRO, @"");
+}
+
+#[test]
+fn option_default_inside_array_macro_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_INSIDE_ARRAY_MACRO, @"
+    fn main(x: Option<u128>) {
+        let _a = array![x.unwrap_or_else(|| Default::default())];
     }
     ");
 }
