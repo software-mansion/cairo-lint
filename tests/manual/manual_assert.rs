@@ -203,6 +203,38 @@ fn main() {
 }
 "#;
 
+const TEST_MANUAL_ASSERT_WITH_COMMENT_ABOVE: &str = r#"
+fn main() {
+    let a = 5;
+    // a must not be 5
+    if a == 5 {
+        panic!("a shouldn't be equal to 5");
+    }
+}
+"#;
+
+const TEST_MANUAL_ASSERT_WITH_COMMENT_IN_PANIC_BLOCK: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        // a must not be 5
+        panic!("a shouldn't be equal to 5");
+    }
+}
+"#;
+
+const TEST_MANUAL_ASSERT_WITH_COMMENT_IN_ELSE_BLOCK: &str = r#"
+fn main() {
+    let a = 5;
+    if a == 5 {
+        panic!("a shouldn't be equal to 5");
+    } else {
+        // a is not 5 here
+        println!("a is {}", a);
+    }
+}
+"#;
+
 #[test]
 fn test_basic_manual_assert_diagnostics() {
     test_lint_diagnostics!(TEST_BASIC_MANUAL_ASSERT, @r#"
@@ -708,6 +740,93 @@ fn test_manual_assert_with_panic_in_else_block_fixer() {
             assert!(a > 5, "a shouldn't be less than 5");
             println!("a is greater than 5");
         }
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_above_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_COMMENT_ABOVE, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:6:9
+            panic!("a shouldn't be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:5:5-7:5
+          if a == 5 {
+     _____^
+    |         panic!("a shouldn't be equal to 5");
+    |     }
+    |_____^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_above_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_COMMENT_ABOVE, @r#"
+    fn main() {
+        let a = 5;
+        // a must not be 5
+        assert!(!(a == 5), "a shouldn't be equal to 5");
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_in_panic_block_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_COMMENT_IN_PANIC_BLOCK, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:6:9
+            panic!("a shouldn't be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-7:5
+          if a == 5 {
+     _____^
+    | ...
+    |     }
+    |_____^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_in_panic_block_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_COMMENT_IN_PANIC_BLOCK, @r#"
+    fn main() {
+        let a = 5;
+        if a == 5 {
+            // a must not be 5
+            panic!("a shouldn't be equal to 5");
+        }
+    }
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_in_else_block_diagnostics() {
+    test_lint_diagnostics!(TEST_MANUAL_ASSERT_WITH_COMMENT_IN_ELSE_BLOCK, @r#"
+    Plugin diagnostic: Leaving `panic` in the code is discouraged.
+     --> lib.cairo:5:9
+            panic!("a shouldn't be equal to 5");
+            ^^^^^
+    Plugin diagnostic: Manual assert detected. Consider using assert!() macro instead.
+     --> lib.cairo:4:5-9:5
+          if a == 5 {
+     _____^
+    | ...
+    |     }
+    |_____^
+    "#);
+}
+
+#[test]
+fn test_manual_assert_with_comment_in_else_block_fixer() {
+    test_lint_fixer!(TEST_MANUAL_ASSERT_WITH_COMMENT_IN_ELSE_BLOCK, @r#"
+    fn main() {
+        let a = 5;
+        assert!(!(a == 5), "a shouldn't be equal to 5");
+        // a is not 5 here
+        println!("a is {}", a);
     }
     "#);
 }

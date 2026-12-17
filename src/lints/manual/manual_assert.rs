@@ -1,6 +1,9 @@
-use crate::{fixer::InternalFix, helper::indent_snippet};
+use crate::{
+    fixer::InternalFix, helper::indent_snippet, lints::manual::helpers::has_comments_outside,
+};
 use cairo_lang_defs::{ids::ModuleItemId, plugin::PluginDiagnostic};
 use cairo_lang_diagnostics::Severity;
+use cairo_lang_filesystem::span::{TextSpan, TextWidth};
 use cairo_lang_semantic::{Arenas, Expr, ExprBlock, ExprIf, Statement};
 use cairo_lang_syntax::node::{
     SyntaxNode, TypedStablePtr, TypedSyntaxNode,
@@ -186,6 +189,54 @@ pub fn fix_manual_assert<'db>(
 
     let condition = condition_expr.expr(db).as_syntax_node().get_text(db);
     let (if_block_panic_args, else_block_panic_args) = get_panic_args_from_diagnosed_node(db, node);
+
+    // Comments above the `if` are in its leading trivia, they are kept as they are.
+    let node_span = node.span(db);
+    let leading_trivia = node.get_text_of_span(
+        db,
+        TextSpan::new(node_span.start, node.span_without_trivia(db).start),
+    );
+    let comments_above = &leading_trivia[..leading_trivia.rfind('\n').map_or(0, |index| index + 1)];
+
+    // The fix also reuses the condition and the branch that does not panic, so the comments inside
+    // them are kept too. Any other comment would be lost, so the fix is skipped.
+    let mut kept = vec![
+        TextSpan::new(
+            node_span.start,
+            node_span
+                .start
+                .add_width(TextWidth::from_str(comments_above)),
+        ),
+        condition_expr
+            .expr(db)
+            .as_syntax_node()
+            .span_without_trivia(db),
+    ];
+    match (
+        &if_block_panic_args,
+        &else_block_panic_args,
+        &else_block_option,
+    ) {
+        (Some(_), None, OptionElseClause::ElseClause(else_clause)) => {
+            kept.push(match else_clause.else_block_or_if(db) {
+                BlockOrIf::Block(else_block) => else_block.statements(db).as_syntax_node().span(db),
+                BlockOrIf::If(else_if) => else_if.as_syntax_node().span(db),
+            });
+        }
+        (None, Some(_), _) => {
+            kept.push(
+                if_expr
+                    .if_block(db)
+                    .statements(db)
+                    .as_syntax_node()
+                    .span(db),
+            );
+        }
+        _ => {}
+    }
+    if has_comments_outside(db, node, node_span, &kept) {
+        return None;
+    }
     let contrary_condition = format!("!({})", condition.trim());
 
     match (if_block_panic_args, else_block_panic_args) {
@@ -211,7 +262,7 @@ pub fn fix_manual_assert<'db>(
                     return Some(InternalFix {
                         node,
                         suggestion: format!(
-                            "{prefix}{}",
+                            "{comments_above}{prefix}{}",
                             indent_snippet(
                                 &format!("{assert_call} {else_statements}{suffix}"),
                                 indent / 4,
@@ -227,7 +278,7 @@ pub fn fix_manual_assert<'db>(
                     return Some(InternalFix {
                         node,
                         suggestion: format!(
-                            "{prefix}{}",
+                            "{comments_above}{prefix}{}",
                             indent_snippet(
                                 &format!(
                                     "{} {}{suffix}",
@@ -246,7 +297,7 @@ pub fn fix_manual_assert<'db>(
             Some(InternalFix {
                 node,
                 suggestion: format!(
-                    "{prefix}{}",
+                    "{comments_above}{prefix}{}",
                     indent_snippet(&format!("{prefix}{assert_call}{suffix}"), indent / 4)
                 ),
                 description: ManualAssert.fix_message().unwrap().to_string(),
@@ -276,7 +327,7 @@ pub fn fix_manual_assert<'db>(
             Some(InternalFix {
                 node,
                 suggestion: format!(
-                    "{prefix}{}",
+                    "{comments_above}{prefix}{}",
                     indent_snippet(
                         &format!("{assert_call} {if_statements}{suffix}"),
                         indent / 4,
@@ -335,7 +386,13 @@ fn get_panic_args_from_block<'db>(
         _ => panic!("Expected the expression to be an inline macro"),
     };
 
-    if inline_macro.path(db).as_syntax_node().get_text(db).trim() != "panic" {
+    if inline_macro
+        .path(db)
+        .as_syntax_node()
+        .get_text_without_trivia(db)
+        .to_string(db)
+        != "panic"
+    {
         return None;
     }
 
