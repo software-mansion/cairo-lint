@@ -25,8 +25,9 @@ pub const INTEGER_MODULE_PATH: &str = "core::integer";
 pub const INTO_TRAIT_FUNCTION_PATH: &str = "core::traits::Into::into";
 pub const TRY_INTO_TRAIT_FUNCTION_PATH: &str = "core::traits::TryInto::try_into";
 pub const OPTION_TYPE_PATH: &str = "core::option::Option";
+pub const DEFAULT_TRAIT_FUNCTION_PATH: &str = "core::traits::Default::default";
 
-static CORELIB_ITEM_PATHS: [&str; 12] = [
+static CORELIB_ITEM_PATHS: [&str; 13] = [
     BOOL_PARTIAL_EQ_PATH,
     PANIC_PATH,
     PANIC_WITH_BYTE_ARRAY_PATH,
@@ -39,6 +40,7 @@ static CORELIB_ITEM_PATHS: [&str; 12] = [
     OPTION_TYPE_PATH,
     INTO_TRAIT_FUNCTION_PATH,
     TRY_INTO_TRAIT_FUNCTION_PATH,
+    DEFAULT_TRAIT_FUNCTION_PATH,
 ];
 
 #[derive(PartialEq, Eq, Hash, Debug, Clone, SalsaValue)]
@@ -199,6 +201,19 @@ impl<'db> CorelibContext<'db> {
             _ => unreachable!("Expected TryInto::try_into to be a TraitFunctionId"),
         }
     }
+
+    pub fn get_default_trait_function_id(&self) -> TraitFunctionId<'db> {
+        let item = self
+            .corelib_items
+            .get(DEFAULT_TRAIT_FUNCTION_PATH)
+            .expect("Expected Default::default to be present in corelib items")
+            .expect("Expected Default::default to be defined in the corelib");
+        match item {
+            LookupItemId::TraitItem(TraitItemId::Function(id)) => id,
+            _ => unreachable!("Expected Default::default to be a TraitFunctionId"),
+        }
+    }
+
     pub fn get_option_enum_id(&self) -> EnumId<'db> {
         let item = self
             .corelib_items

@@ -27,6 +27,7 @@ pub mod redundant_into;
 pub mod redundant_op;
 pub mod single_match;
 pub mod unit_return_type;
+pub mod unwrap_or_else_with_default;
 pub mod unwrap_syscall;
 
 pub(crate) const LE: &str = "core::traits::PartialOrd::le";
