@@ -47,6 +47,26 @@ fn unwrap_or_zero<T, +Default<T>, +Drop<T>>(x: Option<T>) -> T {
 }
 "#;
 
+const OPTION_DEFAULT_IN_TRAIT_FUNCTION: &str = r#"
+trait MyTrait {
+    fn from_trait(x: Option<u128>) -> u128 {
+        x.unwrap_or_else(|| Default::default())
+    }
+}
+"#;
+
+const OPTION_DEFAULT_IN_IMPL_FUNCTION: &str = r#"
+trait MyTrait {
+    fn from_impl(x: Option<u128>) -> u128;
+}
+
+impl MyImpl of MyTrait {
+    fn from_impl(x: Option<u128>) -> u128 {
+        x.unwrap_or_else(|| Default::default())
+    }
+}
+"#;
+
 const OPTION_DEFAULT_INSIDE_EXPRESSION: &str = r#"
 fn main() {
     let x: Option<u128> = Option::None;
@@ -330,6 +350,52 @@ fn option_default_generic_function_fixer() {
     test_lint_fixer!(OPTION_DEFAULT_GENERIC_FUNCTION, @"
     fn unwrap_or_zero<T, +Default<T>, +Drop<T>>(x: Option<T>) -> T {
         x.unwrap_or_default()
+    }
+    ");
+}
+
+#[test]
+fn option_default_in_trait_function_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_IN_TRAIT_FUNCTION, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:4:9
+            x.unwrap_or_else(|| Default::default())
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn option_default_in_trait_function_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_IN_TRAIT_FUNCTION, @"
+    trait MyTrait {
+        fn from_trait(x: Option<u128>) -> u128 {
+            x.unwrap_or_default()
+        }
+    }
+    ");
+}
+
+#[test]
+fn option_default_in_impl_function_diagnostics() {
+    test_lint_diagnostics!(OPTION_DEFAULT_IN_IMPL_FUNCTION, @"
+    Plugin diagnostic: `unwrap_or_else` with a closure returning `Default::default()` detected. Consider using `unwrap_or_default()` instead.
+     --> lib.cairo:8:9
+            x.unwrap_or_else(|| Default::default())
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn option_default_in_impl_function_fixer() {
+    test_lint_fixer!(OPTION_DEFAULT_IN_IMPL_FUNCTION, @"
+    trait MyTrait {
+        fn from_impl(x: Option<u128>) -> u128;
+    }
+
+    impl MyImpl of MyTrait {
+        fn from_impl(x: Option<u128>) -> u128 {
+            x.unwrap_or_default()
+        }
     }
     ");
 }
