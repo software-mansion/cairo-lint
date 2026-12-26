@@ -469,6 +469,15 @@ fn is_simplifiable_double_comparison(
             | (EQ, LogicalOperator::OrOr, LT)
             | (GT, LogicalOperator::OrOr, EQ)
             | (EQ, LogicalOperator::OrOr, GT)
+            // One comparison implies the other (e.g. `x > y` implies `x >= y`).
+            | (GT, LogicalOperator::AndAnd, GE)
+            | (GE, LogicalOperator::AndAnd, GT)
+            | (LT, LogicalOperator::AndAnd, LE)
+            | (LE, LogicalOperator::AndAnd, LT)
+            | (GT, LogicalOperator::OrOr, GE)
+            | (GE, LogicalOperator::OrOr, GT)
+            | (LT, LogicalOperator::OrOr, LE)
+            | (LE, LogicalOperator::OrOr, LT)
     )
 }
 
@@ -495,8 +504,10 @@ fn is_contradictory_double_comparison(
             | (GT, LogicalOperator::AndAnd, EQ)
             | (LT, LogicalOperator::AndAnd, GT)
             | (GT, LogicalOperator::AndAnd, LT)
-            | (GT, LogicalOperator::AndAnd, GE)
+            | (GT, LogicalOperator::AndAnd, LE)
             | (LE, LogicalOperator::AndAnd, GT)
+            | (GE, LogicalOperator::AndAnd, LT)
+            | (LT, LogicalOperator::AndAnd, GE)
     )
 }
 
@@ -611,6 +622,16 @@ fn determine_simplified_operator(
         (GT, BinaryOperator::OrOr(_), EQ) | (EQ, BinaryOperator::OrOr(_), GT) => Some(">="),
 
         (LT, BinaryOperator::OrOr(_), GT) | (GT, BinaryOperator::OrOr(_), LT) => Some("!="),
+
+        // When one comparison implies the other, `&&` keeps the stricter one...
+        (GT, BinaryOperator::AndAnd(_), GE) | (GE, BinaryOperator::AndAnd(_), GT) => Some(">"),
+
+        (LT, BinaryOperator::AndAnd(_), LE) | (LE, BinaryOperator::AndAnd(_), LT) => Some("<"),
+
+        // ...and `||` keeps the looser one.
+        (GT, BinaryOperator::OrOr(_), GE) | (GE, BinaryOperator::OrOr(_), GT) => Some(">="),
+
+        (LT, BinaryOperator::OrOr(_), LE) | (LE, BinaryOperator::OrOr(_), LT) => Some("<="),
 
         _ => None,
     }
