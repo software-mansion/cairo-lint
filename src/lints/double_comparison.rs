@@ -387,9 +387,9 @@ fn check_impossible_comparison<'db>(
     let (lhs_var, lhs_literal, lhs_op) = match (&lhs_comparison.args[0], &lhs_comparison.args[1]) {
         (ExprFunctionCallArg::Value(l_expr_id), ExprFunctionCallArg::Value(r_expr_id)) => {
             match (&arenas.exprs[*l_expr_id], &arenas.exprs[*r_expr_id]) {
-                (Expr::Var(var), Expr::Literal(literal)) => (var, literal, lhs_op),
+                (var @ Expr::Var(_), Expr::Literal(literal)) => (var, literal, lhs_op),
                 // `literal < var` is the same as `var > literal`.
-                (Expr::Literal(literal), Expr::Var(var)) => {
+                (Expr::Literal(literal), var @ Expr::Var(_)) => {
                     (var, literal, mirrored_comparison(lhs_op))
                 }
                 _ => {
@@ -404,9 +404,9 @@ fn check_impossible_comparison<'db>(
     let (rhs_var, rhs_literal, rhs_op) = match (&rhs_comparison.args[0], &rhs_comparison.args[1]) {
         (ExprFunctionCallArg::Value(l_expr_id), ExprFunctionCallArg::Value(r_expr_id)) => {
             match (&arenas.exprs[*l_expr_id], &arenas.exprs[*r_expr_id]) {
-                (Expr::Var(var), Expr::Literal(literal)) => (var, literal, rhs_op),
+                (var @ Expr::Var(_), Expr::Literal(literal)) => (var, literal, rhs_op),
                 // `literal < var` is the same as `var > literal`.
-                (Expr::Literal(literal), Expr::Var(var)) => {
+                (Expr::Literal(literal), var @ Expr::Var(_)) => {
                     (var, literal, mirrored_comparison(rhs_op))
                 }
                 _ => {
@@ -419,17 +419,7 @@ fn check_impossible_comparison<'db>(
         }
     };
 
-    if lhs_var
-        .stable_ptr
-        .lookup(db)
-        .as_syntax_node()
-        .get_text_without_trivia(db)
-        != rhs_var
-            .stable_ptr
-            .lookup(db)
-            .as_syntax_node()
-            .get_text_without_trivia(db)
-    {
+    if expr_text(db, lhs_var) != expr_text(db, rhs_var) {
         return false;
     }
 
