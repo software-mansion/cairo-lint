@@ -286,10 +286,9 @@ pub fn fix_manual_assert<'db>(
                 import_addition_paths: None,
             })
         }
-        (None, None) => {
-            panic!("Expected at least one panic argument in the if or else block");
-        }
-        (Some(_), Some(_)) => None,
+        // Skip the fix when both branches panic, or when neither starts with a `panic!`
+        // macro call (e.g. the panic is a plain `core::panics::panic(...)` call).
+        (None, None) | (Some(_), Some(_)) => None,
     }
 }
 
@@ -320,19 +319,14 @@ fn get_panic_args_from_block<'db>(
     db: &'db dyn Database,
     block: AstExprBlock<'db>,
 ) -> Option<Vec<SyntaxNode<'db>>> {
-    let mut statements = block.statements(db).elements(db);
-    let statement = statements
-        .next()
-        .expect("Expected at least one statement in the if block");
-
-    let expr = match statement {
-        AstStatement::Expr(expr) => expr,
-        _ => panic!("Expected the statement to be an expression"),
+    // Anything other than a leading `panic!(...)` statement (an empty block, a `let`,
+    // a plain function call such as `core::panics::panic(...)`) yields no panic args.
+    let AstStatement::Expr(expr) = block.statements(db).elements(db).next()? else {
+        return None;
     };
 
-    let inline_macro = match expr.expr(db) {
-        AstExpr::InlineMacro(inline_macro) => inline_macro,
-        _ => panic!("Expected the expression to be an inline macro"),
+    let AstExpr::InlineMacro(inline_macro) = expr.expr(db) else {
+        return None;
     };
 
     if inline_macro.path(db).as_syntax_node().get_text(db).trim() != "panic" {
