@@ -41,38 +41,10 @@ impl<'db> MatchOnOption<'db> {
         let first_arm = arms[0].to_owned();
         let second_arm = arms[1].to_owned();
 
-        let AstPattern::Enum(first_arm_enum_variant) =
-            first_arm.patterns(db).elements(db).next()?
-        else {
-            return None;
-        };
-
-        let AstPattern::Enum(second_arm_enum_variant) =
-            second_arm.patterns(db).elements(db).next()?
-        else {
-            return None;
-        };
-
-        let first_arm_enum_variant_name = first_arm_enum_variant
-            .path(db)
-            .segments(db)
-            .elements(db)
-            .last()?
-            .identifier(db)
-            .long(db)
-            .as_str();
-
-        let second_arm_enum_variant_name = second_arm_enum_variant
-            .path(db)
-            .segments(db)
-            .elements(db)
-            .last()?
-            .identifier(db)
-            .long(db)
-            .as_str();
-
-        let (some_arm, none_arm) = match (first_arm_enum_variant_name, second_arm_enum_variant_name)
-        {
+        let (some_arm, none_arm) = match (
+            get_arm_variant_name(db, &first_arm)?,
+            get_arm_variant_name(db, &second_arm)?,
+        ) {
             ("Some", "None") => (first_arm, second_arm),
             ("None", "Some") => (second_arm, first_arm),
             _ => return None,
@@ -80,6 +52,18 @@ impl<'db> MatchOnOption<'db> {
 
         Some(Self { some_arm, none_arm })
     }
+}
+
+/// Returns the variant in the pattern of the arm, e.g. `Some` for `Option::Some(x)`.
+fn get_arm_variant_name<'db>(db: &'db dyn Database, arm: &AstMatchArm<'db>) -> Option<&'db str> {
+    let path = match arm.patterns(db).elements(db).next()? {
+        AstPattern::Enum(pattern) => pattern.path(db),
+        // A single identifier, like `None`, is parsed as a path.
+        AstPattern::Path(path) => path,
+        _ => return None,
+    };
+    let segment = path.segments(db).elements(db).last()?;
+    Some(segment.identifier(db).long(db).as_str())
 }
 
 pub struct MatchOnResult<'db> {
@@ -98,37 +82,10 @@ impl<'db> MatchOnResult<'db> {
         let first_arm = arms[0].to_owned();
         let second_arm = arms[1].to_owned();
 
-        let AstPattern::Enum(first_arm_enum_variant) =
-            first_arm.patterns(db).elements(db).next()?
-        else {
-            return None;
-        };
-
-        let AstPattern::Enum(second_arm_enum_variant) =
-            second_arm.patterns(db).elements(db).next()?
-        else {
-            return None;
-        };
-
-        let first_arm_enum_variant_name = first_arm_enum_variant
-            .path(db)
-            .segments(db)
-            .elements(db)
-            .last()?
-            .identifier(db)
-            .long(db)
-            .as_str();
-
-        let second_arm_enum_variant_name = second_arm_enum_variant
-            .path(db)
-            .segments(db)
-            .elements(db)
-            .last()?
-            .identifier(db)
-            .long(db)
-            .as_str();
-
-        let (ok_arm, err_arm) = match (first_arm_enum_variant_name, second_arm_enum_variant_name) {
+        let (ok_arm, err_arm) = match (
+            get_arm_variant_name(db, &first_arm)?,
+            get_arm_variant_name(db, &second_arm)?,
+        ) {
             ("Ok", "Err") => (first_arm, second_arm),
             ("Err", "Ok") => (second_arm, first_arm),
             _ => return None,

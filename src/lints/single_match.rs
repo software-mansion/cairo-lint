@@ -297,6 +297,8 @@ pub fn fix_destruct_match<'db>(
                 (pat2.as_syntax_node(), second_arm)
             }
         }
+        // A single identifier, like `None`, is parsed as a path.
+        (AstPattern::Enum(pat), AstPattern::Path(_)) => (pat.as_syntax_node(), first_arm),
         (_, _) => panic!("Incorrect diagnostic"),
     };
     let mut pattern_span = pattern.span(db);

@@ -116,6 +116,21 @@ fn main() {
 }
 "#;
 
+const MATCH_WITH_BARE_VARIANTS: &str = r#"
+struct Struct {
+    x: felt252,
+}
+
+fn main() {
+    let a: Option<Struct> = Some(Struct { x: 0x0 });
+
+    match a {
+        Some(v) => v,
+        None => Struct { x: 0x1 },
+    };
+}
+"#;
+
 #[test]
 fn if_let_with_droppable_type_diagnostics() {
     test_lint_diagnostics!(IF_LET_WITH_DROPPABLE_TYPE, @r"
@@ -142,6 +157,34 @@ fn if_let_with_droppable_type_fixer() {
         let a: Option<Struct> = Option::Some(Struct { x: 0x0 });
 
         a.unwrap_or(Struct { x: 0x1 });
+    }
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_diagnostics() {
+    test_lint_diagnostics!(MATCH_WITH_BARE_VARIANTS, @r"
+    Plugin diagnostic: Manual `unwrap_or_else` detected. Consider using `unwrap_or_else()` instead.
+     --> lib.cairo:9:5-12:5
+          match a {
+     _____^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_fixer() {
+    test_lint_fixer!(MATCH_WITH_BARE_VARIANTS, @r"
+    struct Struct {
+        x: felt252,
+    }
+
+    fn main() {
+        let a: Option<Struct> = Some(Struct { x: 0x0 });
+
+        a.unwrap_or_else(|| Struct { x: 0x1 });
     }
     ");
 }

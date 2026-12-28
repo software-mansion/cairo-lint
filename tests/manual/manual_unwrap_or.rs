@@ -526,6 +526,16 @@ fn main() {
 }
 "#;
 
+const MATCH_WITH_BARE_VARIANTS: &str = r#"
+fn main() {
+    let foo: Option<i32> = None;
+    let _x = match foo {
+        Some(v) => v,
+        None => 1,
+    };
+}
+"#;
+
 #[test]
 fn if_let_with_constant_option_diagnostics() {
     test_lint_diagnostics!(IF_LET_WITH_CONSTANT_OPTION, @r#"
@@ -546,6 +556,29 @@ fn if_let_with_constant_option_fixer() {
         let a: Option<u128> = Option::Some(42);
 
         let _x = a.unwrap_or(777);
+    }
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_diagnostics() {
+    test_lint_diagnostics!(MATCH_WITH_BARE_VARIANTS, @r"
+    Plugin diagnostic: Manual `unwrap_or` detected. Consider using `unwrap_or()` instead.
+     --> lib.cairo:4:14-7:5
+          let _x = match foo {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_fixer() {
+    test_lint_fixer!(MATCH_WITH_BARE_VARIANTS, @r"
+    fn main() {
+        let foo: Option<i32> = None;
+        let _x = foo.unwrap_or(1);
     }
     ");
 }
