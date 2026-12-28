@@ -171,6 +171,16 @@ fn main() {
 }
 "#;
 
+const MATCH_WITH_BARE_VARIANTS: &str = r#"
+fn main() {
+    let foo: Option<i32> = None;
+    let _x: Result<i32, felt252> = match foo {
+        Some(v) => Ok(v),
+        None => Err('error'),
+    };
+}
+"#;
+
 #[test]
 fn test_error_str_diagnostics() {
     test_lint_diagnostics!(TEST_ERROR_STR, @r"
@@ -191,6 +201,29 @@ fn test_error_str_fixer() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
         let _foo = foo.ok_or('this is an err');
+    }
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_diagnostics() {
+    test_lint_diagnostics!(MATCH_WITH_BARE_VARIANTS, @r"
+    Plugin diagnostic: Manual match for Option<T> detected. Consider using ok_or instead
+     --> lib.cairo:4:36-7:5
+          let _x: Result<i32, felt252> = match foo {
+     ____________________________________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_fixer() {
+    test_lint_fixer!(MATCH_WITH_BARE_VARIANTS, @r"
+    fn main() {
+        let foo: Option<i32> = None;
+        let _x: Result<i32, felt252> = foo.ok_or('error');
     }
     ");
 }

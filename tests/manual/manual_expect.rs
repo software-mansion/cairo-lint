@@ -211,6 +211,16 @@ fn main() {
 }
 "#;
 
+const TEST_MATCH_WITH_BARE_VARIANTS: &str = r#"
+fn main() {
+    let foo: Option<i32> = None;
+    let _x = match foo {
+        None => core::panic_with_felt252('error'),
+        Some(v) => v,
+    };
+}
+"#;
+
 #[test]
 fn test_core_panic_with_felt252_diagnostics() {
     test_lint_diagnostics!(TEST_CORE_PANIC_WITH_FELT252, @r"
@@ -231,6 +241,29 @@ fn test_core_panic_with_felt252_fixer() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
         let _foo = foo.expect('err');
+    }
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_diagnostics() {
+    test_lint_diagnostics!(TEST_MATCH_WITH_BARE_VARIANTS, @r"
+    Plugin diagnostic: Manual match for expect detected. Consider using `expect()` instead
+     --> lib.cairo:4:14-7:5
+          let _x = match foo {
+     ______________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn match_with_bare_variants_fixer() {
+    test_lint_fixer!(TEST_MATCH_WITH_BARE_VARIANTS, @r"
+    fn main() {
+        let foo: Option<i32> = None;
+        let _x = foo.expect('error');
     }
     ");
 }

@@ -200,6 +200,33 @@ fn main() {
 }
 "#;
 
+const DESTRUCTURING_COMPREHENSIVE_MATCH_BARE_VARIANTS: &str = r#"
+fn main() {
+    let variable = Some(1_felt252);
+    match variable {
+        Some(a) => println!("{a}"),
+        None => (),
+    };
+}
+"#;
+
+const DESTRUCTURING_COMPREHENSIVE_MATCH_IMPORTED_VARIANTS: &str = r#"
+enum MyEnum {
+    A: felt252,
+    B,
+}
+
+use MyEnum::{A, B};
+
+fn main() {
+    let variable = MyEnum::A(1);
+    match variable {
+        A(a) => println!("{a}"),
+        B => (),
+    };
+}
+"#;
+
 #[test]
 fn simple_destructuring_match_diagnostics() {
     test_lint_diagnostics!(SIMPLE_DESTRUCTURING_MATCH, @r"
@@ -633,4 +660,61 @@ fn destructing_match_in_trait_fixer() {
         instance.match_struct();
     }
     "##);
+}
+
+#[test]
+fn destructuring_comprehensive_match_bare_variants_diagnostics() {
+    test_lint_diagnostics!(DESTRUCTURING_COMPREHENSIVE_MATCH_BARE_VARIANTS, @r"
+    Plugin diagnostic: you seem to be trying to use `match` for destructuring a single pattern. Consider using `if let`
+     --> lib.cairo:4:5-7:5
+          match variable {
+     _____^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn destructuring_comprehensive_match_bare_variants_fixer() {
+    test_lint_fixer!(DESTRUCTURING_COMPREHENSIVE_MATCH_BARE_VARIANTS, @r#"
+    fn main() {
+        let variable = Some(1_felt252);
+        if let Some(a) = variable {
+            println!("{a}")
+        };
+    }
+    "#);
+}
+
+#[test]
+fn destructuring_comprehensive_match_imported_variants_diagnostics() {
+    test_lint_diagnostics!(DESTRUCTURING_COMPREHENSIVE_MATCH_IMPORTED_VARIANTS, @r"
+    Plugin diagnostic: you seem to be trying to use `match` for destructuring a single pattern. Consider using `if let`
+     --> lib.cairo:11:5-14:5
+          match variable {
+     _____^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn destructuring_comprehensive_match_imported_variants_fixer() {
+    test_lint_fixer!(DESTRUCTURING_COMPREHENSIVE_MATCH_IMPORTED_VARIANTS, @r#"
+    enum MyEnum {
+        A: felt252,
+        B,
+    }
+
+    use MyEnum::{A, B};
+
+    fn main() {
+        let variable = MyEnum::A(1);
+        if let A(a) = variable {
+            println!("{a}")
+        };
+    }
+    "#);
 }
