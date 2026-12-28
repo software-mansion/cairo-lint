@@ -131,10 +131,10 @@ fn check_single_loop_match_pop_front<'db>(
         }
     }
 
-    // If the loop contains multiple statements.
+    // Case where the match is the only statement. The fix keeps nothing but the `Some` arm, so no
+    // statement or tail expression may follow the match.
     if_chain! {
-        if !expr_block.statements.is_empty();
-        // If the first statement is the match we're looking for. the order is important
+        if expr_block.statements.len() == 1 && expr_block.tail.is_none();
         if let Statement::Expr(stmt_expr) = &arenas.statements[expr_block.statements[0]];
         if let Expr::Match(expr_match) = &arenas.exprs[stmt_expr.expr];
         then {
