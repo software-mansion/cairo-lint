@@ -1,9 +1,11 @@
 use super::is_expected_variant;
 
+use crate::fixer::InternalFix;
 use crate::helper::find_module_containing_node;
 use crate::lints::{ARRAY_NEW, DEFAULT, FALSE, NEVER, function_trait_name_from_fn_id};
 use cairo_lang_defs::ids::{ModuleId, ModuleItemId, TopLevelLanguageElementId};
 use cairo_lang_diagnostics::{Diagnostics, DiagnosticsBuilder};
+use cairo_lang_filesystem::span::TextSpan;
 use cairo_lang_semantic::diagnostic::SemanticDiagnosticKind;
 use cairo_lang_semantic::items::free_function::FreeFunctionSemantic;
 use cairo_lang_semantic::items::imp::ImplSemantic;
@@ -417,31 +419,90 @@ pub fn check_is_default(db: &dyn Database, expr: &Expr, arenas: &Arenas) -> bool
     }
 }
 
-#[tracing::instrument(skip_all, level = "trace")]
-pub fn fix_manual<'db>(func_name: &str, db: &'db dyn Database, node: SyntaxNode<'db>) -> String {
+/// Builds a fix that replaces the code of `node` with `replacement`, or returns `None` if the fix
+/// would drop a comment.
+///
+/// `kept` are the spans whose text is reused in `replacement`, so their comments survive the fix.
+/// Any other comment inside the code of `node` would be lost, and moving it somewhere else could
+/// leave it misplaced or meaningless, so the fix is skipped. The diagnostic is still emitted.
+/// The trivia around the code of `node` is kept as is.
+pub fn fix_unless_comments_lost<'db>(
+    db: &'db dyn Database,
+    node: SyntaxNode<'db>,
+    replacement: &str,
+    kept: &[TextSpan],
+    description: String,
+) -> Option<InternalFix<'db>> {
+    let node_span = node.span(db);
+    let node_code_span = node.span_without_trivia(db);
+    if has_comments_outside(db, node, node_code_span, kept) {
+        return None;
+    }
+
+    let text_between = |start, end| node.get_text_of_span(db, TextSpan::new(start, end));
+    let leading_trivia = text_between(node_span.start, node_code_span.start);
+    let trailing_trivia = text_between(node_code_span.end, node_span.end);
+
+    Some(InternalFix {
+        node,
+        suggestion: format!("{leading_trivia}{replacement}{trailing_trivia}"),
+        description,
+        import_addition_paths: None,
+    })
+}
+
+/// Checks if `node` has a comment within `span` that is not inside any of the `kept` spans.
+///
+/// Comments are read from the syntax trivia, so a `//` inside a string literal is never taken for
+/// a comment.
+pub fn has_comments_outside<'db>(
+    db: &'db dyn Database,
+    node: SyntaxNode<'db>,
+    span: TextSpan,
+    kept: &[TextSpan],
+) -> bool {
+    node.descendants(db).any(|descendant| {
+        matches!(
+            descendant.kind(db),
+            SyntaxKind::TokenSingleLineComment
+                | SyntaxKind::TokenSingleLineDocComment
+                | SyntaxKind::TokenSingleLineInnerComment
+        ) && span.contains(descendant.span(db))
+            && !kept.iter().any(|kept| kept.contains(descendant.span(db)))
+    })
+}
+
+/// Returns the code span of the expression matched by a `match` or an `if let`.
+///
+/// Fixers reuse the text of this expression, so the comments inside it are kept.
+pub fn matched_expr_code_span<'db>(db: &'db dyn Database, node: SyntaxNode<'db>) -> TextSpan {
+    matched_expr(db, node).span_without_trivia(db)
+}
+
+fn matched_expr<'db>(db: &'db dyn Database, node: SyntaxNode<'db>) -> SyntaxNode<'db> {
     match node.kind(db) {
-        SyntaxKind::ExprMatch => {
-            let expr_match = AstExprMatch::from_syntax_node(db, node);
-
-            let option_var_name = expr_match.expr(db).as_syntax_node().get_text(db);
-
-            format!("{}.{func_name}()", option_var_name.trim_end())
-        }
+        SyntaxKind::ExprMatch => AstExprMatch::from_syntax_node(db, node)
+            .expr(db)
+            .as_syntax_node(),
         SyntaxKind::ExprIf => {
             let expr_if = AstExprIf::from_syntax_node(db, node);
             let mut conditions = expr_if.conditions(db).elements(db);
             let condition = conditions.next().expect("Expected at least one condition");
 
-            let var_name = if let AstCondition::Let(condition_let) = condition {
-                condition_let.expr(db).as_syntax_node().get_text(db)
+            if let AstCondition::Let(condition_let) = condition {
+                condition_let.expr(db).as_syntax_node()
             } else {
                 panic!("Expected an ConditionLet condition")
-            };
-
-            format!("{}.{func_name}()", var_name.trim_end())
+            }
         }
         _ => panic!("SyntaxKind should be either ExprIf or ExprMatch"),
     }
+}
+
+#[tracing::instrument(skip_all, level = "trace")]
+pub fn fix_manual<'db>(func_name: &str, db: &'db dyn Database, node: SyntaxNode<'db>) -> String {
+    let var_name = matched_expr(db, node).get_text(db);
+    format!("{}.{func_name}()", var_name.trim_end())
 }
 
 pub fn extract_err<'db>(db: &'db dyn Database, arm: &AstMatchArm<'db>) -> String {

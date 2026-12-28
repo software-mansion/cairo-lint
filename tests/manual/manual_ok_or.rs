@@ -1,5 +1,15 @@
 use crate::{test_lint_diagnostics, test_lint_fixer};
 
+const TEST_WITH_URL_IN_STRING: &str = r#"
+fn main() {
+    let foo: Option<i32> = Option::None;
+    let _foo: Result<i32, ByteArray> = match foo {
+        Option::Some(v) => Result::Ok(v),
+        Option::None => Result::Err("http://example.com"),
+    };
+}
+"#;
+
 const TEST_ERROR_STR: &str = r#"
 fn main() {
     let foo: Option<i32> = Option::None;
@@ -262,7 +272,13 @@ fn test_with_comment_in_none_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        let _foo = foo.ok_or('this is an err');
+        let _foo = match foo {
+            Option::Some(v) => Result::Ok(v),
+            Option::None => {
+                // do something
+                Result::Err('this is an err')
+            },
+        };
     }
     ");
 }
@@ -286,7 +302,13 @@ fn test_with_comment_in_some_fixer() {
     fn main() {
         let foo: Option<i32> = Option::None;
         // This is just a variable.
-        let _foo = foo.ok_or('this is an err');
+        let _foo = match foo {
+            Option::Some(v) => {
+                // do something
+                Result::Ok(v)
+            },
+            Option::None => Result::Err('this is an err'),
+        };
     }
     ");
 }
@@ -475,4 +497,27 @@ fn match_with_reversed_arms_fixer() {
         let _ = a.ok_or('error');
     }
     ");
+}
+
+#[test]
+fn test_with_url_in_string_diagnostics() {
+    test_lint_diagnostics!(TEST_WITH_URL_IN_STRING, @r"
+    Plugin diagnostic: Manual match for Option<T> detected. Consider using ok_or instead
+     --> lib.cairo:4:40-7:5
+          let _foo: Result<i32, ByteArray> = match foo {
+     ________________________________________^
+    | ...
+    |     };
+    |_____^
+    ");
+}
+
+#[test]
+fn test_with_url_in_string_fixer() {
+    test_lint_fixer!(TEST_WITH_URL_IN_STRING, @r#"
+    fn main() {
+        let foo: Option<i32> = Option::None;
+        let _foo: Result<i32, ByteArray> = foo.ok_or("http://example.com");
+    }
+    "#);
 }
