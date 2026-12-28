@@ -139,6 +139,49 @@ fn main() {
 }
 "#;
 
+const LOOP_MATCH_POP_FRONT_WITH_SEMICOLON: &str = r#"
+fn main() {
+    let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+    loop {
+        match a.pop_front() {
+            Option::Some(val) => println!("{val}"),
+            Option::None => { break; },
+        };
+    }
+}
+"#;
+
+const LOOP_MATCH_POP_FRONT_WITH_STATEMENT_AFTER: &str = r#"
+fn main() {
+    let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+    let mut count: u32 = 0;
+    loop {
+        match a.pop_front() {
+            Option::Some(val) => println!("{val}"),
+            Option::None => { break; },
+        }
+        count += 1;
+    }
+}
+"#;
+
+const LOOP_MATCH_POP_FRONT_WITH_TAIL_AFTER: &str = r#"
+fn print_left(a: Span<u32>) {
+    println!("{}", a.len());
+}
+
+fn main() {
+    let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+    loop {
+        match a.pop_front() {
+            Option::Some(val) => println!("{val}"),
+            Option::None => { break; },
+        }
+        print_left(a)
+    }
+}
+"#;
+
 #[test]
 fn simple_loop_match_pop_front_diagnostics() {
     test_lint_diagnostics!(SIMPLE_LOOP_MATCH_POP_FRONT, @r"
@@ -364,6 +407,80 @@ fn loop_match_pop_front_with_stuff_in_none_fixer() {
                     break;
                 },
             }
+        }
+    }
+    "#);
+}
+
+#[test]
+fn loop_match_pop_front_with_semicolon_diagnostics() {
+    test_lint_diagnostics!(LOOP_MATCH_POP_FRONT_WITH_SEMICOLON, @r"
+    Plugin diagnostic: you seem to be trying to use `loop` for iterating over a span. Consider using `for in`
+     --> lib.cairo:4:5-9:5
+          loop {
+     _____^
+    | ...
+    |     }
+    |_____^
+    ");
+}
+
+#[test]
+fn loop_match_pop_front_with_semicolon_fixer() {
+    test_lint_fixer!(LOOP_MATCH_POP_FRONT_WITH_SEMICOLON, @r#"
+    fn main() {
+        let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+        for val in a {
+            println!("{val}")
+        };
+    }
+    "#);
+}
+
+#[test]
+fn loop_match_pop_front_with_statement_after_diagnostics() {
+    test_lint_diagnostics!(LOOP_MATCH_POP_FRONT_WITH_STATEMENT_AFTER, @r#"
+    "#);
+}
+
+#[test]
+fn loop_match_pop_front_with_statement_after_fixer() {
+    test_lint_fixer!(LOOP_MATCH_POP_FRONT_WITH_STATEMENT_AFTER, @r#"
+    fn main() {
+        let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+        let mut count: u32 = 0;
+        loop {
+            match a.pop_front() {
+                Option::Some(val) => println!("{val}"),
+                Option::None => { break; },
+            }
+            count += 1;
+        }
+    }
+    "#);
+}
+
+#[test]
+fn loop_match_pop_front_with_tail_after_diagnostics() {
+    test_lint_diagnostics!(LOOP_MATCH_POP_FRONT_WITH_TAIL_AFTER, @r#"
+    "#);
+}
+
+#[test]
+fn loop_match_pop_front_with_tail_after_fixer() {
+    test_lint_fixer!(LOOP_MATCH_POP_FRONT_WITH_TAIL_AFTER, @r#"
+    fn print_left(a: Span<u32>) {
+        println!("{}", a.len());
+    }
+
+    fn main() {
+        let mut a: Span<u32> = array![1, 2, 3, 4, 5].span();
+        loop {
+            match a.pop_front() {
+                Option::Some(val) => println!("{val}"),
+                Option::None => { break; },
+            }
+            print_left(a)
         }
     }
     "#);
