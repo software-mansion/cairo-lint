@@ -276,3 +276,69 @@ fn negated_comparison_with_false_on_lhs_fixer() {
     }
     "#);
 }
+
+const COMPARISON_WITH_FALSE_OF_BINARY_EXPRESSION: &str = r#"
+fn main() {
+    let x = true;
+    let y = false;
+    if x & y == false {
+        println!("x & y is false");
+    }
+}
+"#;
+
+const NEGATED_COMPARISON_WITH_TRUE_OF_BINARY_EXPRESSION_ON_LHS: &str = r#"
+fn main() {
+    let x = true;
+    let y = false;
+    if true != x | y {
+        println!("x | y is not true");
+    }
+}
+"#;
+
+#[test]
+fn comparison_with_false_of_binary_expression_diagnostics() {
+    test_lint_diagnostics!(COMPARISON_WITH_FALSE_OF_BINARY_EXPRESSION, @r"
+    Plugin diagnostic: Unnecessary comparison with a boolean value. Use the variable directly.
+     --> lib.cairo:5:8
+        if x & y == false {
+           ^^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn comparison_with_false_of_binary_expression_fixer() {
+    test_lint_fixer!(COMPARISON_WITH_FALSE_OF_BINARY_EXPRESSION, @r#"
+    fn main() {
+        let x = true;
+        let y = false;
+        if !(x & y) {
+            println!("x & y is false");
+        }
+    }
+    "#);
+}
+
+#[test]
+fn negated_comparison_with_true_of_binary_expression_on_lhs_diagnostics() {
+    test_lint_diagnostics!(NEGATED_COMPARISON_WITH_TRUE_OF_BINARY_EXPRESSION_ON_LHS, @r"
+    Plugin diagnostic: Unnecessary comparison with a boolean value. Use the variable directly.
+     --> lib.cairo:5:8
+        if true != x | y {
+           ^^^^^^^^^^^^^
+    ");
+}
+
+#[test]
+fn negated_comparison_with_true_of_binary_expression_on_lhs_fixer() {
+    test_lint_fixer!(NEGATED_COMPARISON_WITH_TRUE_OF_BINARY_EXPRESSION_ON_LHS, @r#"
+    fn main() {
+        let x = true;
+        let y = false;
+        if !(x | y) {
+            println!("x | y is not true");
+        }
+    }
+    "#);
+}

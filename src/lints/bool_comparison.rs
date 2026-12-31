@@ -6,7 +6,10 @@ use cairo_lang_semantic::items::imp::ImplHead;
 use cairo_lang_semantic::{Arenas, Expr, ExprFunctionCall, ExprFunctionCallArg};
 use cairo_lang_syntax::node::SyntaxNode;
 use cairo_lang_syntax::node::kind::SyntaxKind;
-use cairo_lang_syntax::node::{TypedStablePtr, TypedSyntaxNode, ast::ExprBinary};
+use cairo_lang_syntax::node::{
+    TypedStablePtr, TypedSyntaxNode,
+    ast::{Expr as AstExpr, ExprBinary},
+};
 use if_chain::if_chain;
 
 use crate::LinterGroup;
@@ -138,10 +141,10 @@ pub fn fix_bool_comparison<'db>(
     node: SyntaxNode<'db>,
 ) -> Option<InternalFix<'db>> {
     let node = ExprBinary::from_syntax_node(db, node);
-    let lhs = node.lhs(db).as_syntax_node().get_text(db);
-    let rhs = node.rhs(db).as_syntax_node().get_text(db);
+    let lhs = node.lhs(db);
+    let rhs = node.rhs(db);
 
-    let result = generate_fixed_text_for_comparison(db, lhs, rhs, node.clone());
+    let result = generate_fixed_text_for_comparison(db, &lhs, &rhs, node.clone());
     Some(InternalFix {
         node: node.as_syntax_node(),
         suggestion: result,
@@ -153,27 +156,41 @@ pub fn fix_bool_comparison<'db>(
 /// Generates the fixed boolean for a boolean comparison. It will transform `x == false` to `!x`
 fn generate_fixed_text_for_comparison<'db>(
     db: &'db dyn Database,
-    lhs: &str,
-    rhs: &str,
+    lhs_expr: &AstExpr<'db>,
+    rhs_expr: &AstExpr<'db>,
     node: ExprBinary<'db>,
 ) -> String {
     let op_kind = node.op(db).as_syntax_node().kind(db);
-    let lhs = lhs.trim();
-    let rhs = rhs.trim();
+    let lhs = lhs_expr.as_syntax_node().get_text(db).trim();
+    let rhs = rhs_expr.as_syntax_node().get_text(db).trim();
 
     match (lhs, rhs, op_kind) {
         // lhs
-        ("false", _, SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => format!("!{rhs} "),
+        ("false", _, SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => {
+            format!("{} ", negate(rhs_expr, rhs))
+        }
         ("true", _, SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => format!("{rhs} "),
         ("false", _, SyntaxKind::TerminalNeq) => format!("{rhs} "),
-        ("true", _, SyntaxKind::TerminalNeq) => format!("!{rhs} "),
+        ("true", _, SyntaxKind::TerminalNeq) => format!("{} ", negate(rhs_expr, rhs)),
 
         // rhs
-        (_, "false", SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => format!("!{lhs} "),
+        (_, "false", SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => {
+            format!("{} ", negate(lhs_expr, lhs))
+        }
         (_, "true", SyntaxKind::TerminalEqEq | SyntaxKind::TokenEqEq) => format!("{lhs} "),
         (_, "false", SyntaxKind::TerminalNeq) => format!("{lhs} "),
-        (_, "true", SyntaxKind::TerminalNeq) => format!("!{lhs} "),
+        (_, "true", SyntaxKind::TerminalNeq) => format!("{} ", negate(lhs_expr, lhs)),
 
         _ => node.as_syntax_node().get_text(db).to_string(),
+    }
+}
+
+/// Negates `text`, the text of `expr`. `!` binds tighter than any binary operator, so a binary
+/// operand such as `a & b` must be parenthesized: `!a & b` would mean `(!a) & b`.
+fn negate(expr: &AstExpr<'_>, text: &str) -> String {
+    if matches!(expr, AstExpr::Binary(_)) {
+        format!("!({text})")
+    } else {
+        format!("!{text}")
     }
 }
